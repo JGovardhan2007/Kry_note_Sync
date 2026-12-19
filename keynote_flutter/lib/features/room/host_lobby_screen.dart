@@ -668,7 +668,9 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        activeScene.body.replaceAll('\n', ' • '),
+                        SceneThemeSpec.stripThemeHeader(
+                          activeScene.body,
+                        ).trim().replaceAll('\n', ' • '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

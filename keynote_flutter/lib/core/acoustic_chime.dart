@@ -4,9 +4,11 @@ import 'dart:typed_data';
 import '../widgets/mic_panel.dart';
 
 /// Pure-Dart dual-tone acoustic chime synthesizer and Goertzel detector
-/// with optional 4-digit room code encoding/decoding.
+/// with multi-sample-rate support (16 kHz, 44.1 kHz, 48 kHz) and optional
+/// 4-digit room code encoding/decoding.
 class AcousticChime {
   static const int sampleRate = 16000;
+  static const List<int> _candidateRates = [16000, 48000, 44100];
   static const double freqA = 1850.0;
   static const double freqB = 2250.0;
   static const double noiseFreq = 1500.0;
@@ -85,38 +87,45 @@ class AcousticChime {
   }
 
   /// Returns `true` if any sliding window contains the dual-tone chime above
-  /// the nearby noise floor.
+  /// the nearby noise floor (auto-detecting 16 kHz / 44.1 kHz / 48 kHz).
   static bool detectRoomChime(Uint8List pcm16Bytes) {
-    return _findPreambleStartSample(pcm16Bytes) != null;
+    return _findBestPreamble(pcm16Bytes) != null;
   }
 
   /// Attempts to detect the preamble and decode the 4-digit join code from
-  /// [pcm16Bytes]. Returns `null` if no valid 4-digit sequence was decoded.
+  /// [pcm16Bytes], compensating for browser/hardware sample rate (16/44.1/48 kHz).
   static String? decodeRoomChime(Uint8List pcm16Bytes) {
-    final startSample = _findPreambleStartSample(pcm16Bytes);
-    if (startSample == null) return null;
+    final match = _findBestPreamble(pcm16Bytes);
+    if (match == null) return null;
 
+    final rate = match.rate;
     final evenLen = pcm16Bytes.length - (pcm16Bytes.length % 2);
     final totalSamples = evenLen ~/ 2;
     final data = ByteData.sublistView(pcm16Bytes, 0, evenLen);
 
-    final preambleSamples = (sampleRate * _preambleMs) ~/ 1000;
-    final digitSamples = (sampleRate * _digitMs) ~/ 1000;
-    final gapSamples = (sampleRate * _gapMs) ~/ 1000;
+    final preambleSamples = (rate * _preambleMs) ~/ 1000;
+    final digitSamples = (rate * _digitMs) ~/ 1000;
+    final gapSamples = (rate * _gapMs) ~/ 1000;
 
     // Refine true preamble start within +-15ms using a 30ms sliding window.
-    final fineWin = (sampleRate * 30) ~/ 1000;
-    final fineStep = (sampleRate * 10) ~/ 1000;
-    final searchStart = max(0, startSample - (sampleRate * 150) ~/ 1000);
+    final fineWin = (rate * 30) ~/ 1000;
+    final fineStep = (rate * 10) ~/ 1000;
+    final searchStart = max(0, match.startSample - (rate * 150) ~/ 1000);
     final searchLimit = min(
       totalSamples - fineWin,
-      startSample + (sampleRate * 300) ~/ 1000,
+      match.startSample + (rate * 300) ~/ 1000,
     );
-    var truePreambleStart = startSample;
+    var truePreambleStart = match.startSample;
     for (var s = searchStart; s <= searchLimit; s += fineStep) {
-      final eA = _goertzelMagnitudeRange(data, s, fineWin, freqA);
-      final eB = _goertzelMagnitudeRange(data, s, fineWin, freqB);
-      final eN = _goertzelMagnitudeRange(data, s, fineWin, noiseFreq);
+      final eA = _goertzelMagnitudeRange(data, s, fineWin, freqA, rate: rate);
+      final eB = _goertzelMagnitudeRange(data, s, fineWin, freqB, rate: rate);
+      final eN = _goertzelMagnitudeRange(
+        data,
+        s,
+        fineWin,
+        noiseFreq,
+        rate: rate,
+      );
       if (min(eA, eB) > 2e3 && min(eA, eB) > eN * 1.8) {
         truePreambleStart = s;
         break;
@@ -124,8 +133,9 @@ class AcousticChime {
     }
 
     final preambleEnd = truePreambleStart + preambleSamples;
-    const trim = 160; // skip 10ms fade-in/out edges
+    final trim = (rate * 10) ~/ 1000;
     final evalLen = digitSamples - trim * 2;
+    if (evalLen < 100) return null;
 
     final digits = StringBuffer();
     for (var d = 0; d < 4; d++) {
@@ -142,6 +152,7 @@ class AcousticChime {
           winStart,
           evalLen,
           _digitFreq(candidate),
+          rate: rate,
         );
         if (e > bestEnergy) {
           secondBest = bestEnergy;
@@ -151,7 +162,7 @@ class AcousticChime {
           secondBest = e;
         }
       }
-      if (bestDigit < 0 || bestEnergy < 1e4 || bestEnergy < secondBest * 1.35) {
+      if (bestDigit < 0 || bestEnergy < 1e4 || bestEnergy < secondBest * 1.4) {
         return null;
       }
       digits.write(bestDigit);
@@ -159,39 +170,64 @@ class AcousticChime {
     return digits.toString();
   }
 
-  static int? _findPreambleStartSample(Uint8List pcm16Bytes) {
+  static ({int startSample, int rate, double snr})? _findBestPreamble(
+    Uint8List pcm16Bytes,
+  ) {
     final evenLen = pcm16Bytes.length - (pcm16Bytes.length % 2);
     final totalSamples = evenLen ~/ 2;
     if (totalSamples < 400) return null;
 
     final data = ByteData.sublistView(pcm16Bytes, 0, evenLen);
-    final windowSize = min(totalSamples, (sampleRate * 250) ~/ 1000);
-    final step = max(400, windowSize ~/ 2);
+    ({int startSample, int rate, double snr})? best;
 
-    for (var start = 0; start + windowSize <= totalSamples; start += step) {
-      final eA = _goertzelMagnitudeRange(data, start, windowSize, freqA);
-      final eB = _goertzelMagnitudeRange(data, start, windowSize, freqB);
-      final eNoise = _goertzelMagnitudeRange(
-        data,
-        start,
-        windowSize,
-        noiseFreq,
-      );
-      final minSignal = min(eA, eB);
-      if (minSignal > 2e4 && minSignal > eNoise * 2.0) {
-        return start;
+    for (final rate in _candidateRates) {
+      final windowSize = min(totalSamples, (rate * 250) ~/ 1000);
+      if (windowSize < 400) continue;
+      final step = max(400, windowSize ~/ 2);
+
+      for (var start = 0; start + windowSize <= totalSamples; start += step) {
+        final eA = _goertzelMagnitudeRange(
+          data,
+          start,
+          windowSize,
+          freqA,
+          rate: rate,
+        );
+        final eB = _goertzelMagnitudeRange(
+          data,
+          start,
+          windowSize,
+          freqB,
+          rate: rate,
+        );
+        final eNoise = _goertzelMagnitudeRange(
+          data,
+          start,
+          windowSize,
+          noiseFreq,
+          rate: rate,
+        );
+        final minSignal = min(eA, eB);
+        if (minSignal > 2e4 && minSignal > eNoise * 2.0) {
+          final snr = minSignal / max(1.0, eNoise);
+          if (best == null || snr > best.snr) {
+            best = (startSample: start, rate: rate, snr: snr);
+          }
+          break;
+        }
       }
     }
-    return null;
+    return best;
   }
 
   static double _goertzelMagnitudeRange(
     ByteData data,
     int startSample,
     int sampleCount,
-    double targetFreq,
-  ) {
-    final k = (0.5 + (sampleCount * targetFreq) / sampleRate).floor();
+    double targetFreq, {
+    int rate = sampleRate,
+  }) {
+    final k = (0.5 + (sampleCount * targetFreq) / rate).floor();
     final omega = (2 * pi * k) / sampleCount;
     final coeff = 2 * cos(omega);
     var q0 = 0.0;

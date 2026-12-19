@@ -28,4 +28,25 @@ void main() {
       expect(AcousticChime.decodeRoomChime(padded), equals('4829'));
     },
   );
+
+  test(
+    'AcousticChime decodes 8888 even when stream is 48 kHz (3x browser rate)',
+    () {
+      final wav = AcousticChime.buildRoomChimeWav(joinCode: '8888');
+      final pcm16k = ByteData.sublistView(wav, 44);
+      final count16k = pcm16k.lengthInBytes ~/ 2;
+      final pcm48k = ByteData(count16k * 3 * 2);
+      for (var i = 0; i < count16k; i++) {
+        final s = pcm16k.getInt16(i * 2, Endian.little);
+        pcm48k.setInt16((i * 3) * 2, s, Endian.little);
+        pcm48k.setInt16((i * 3 + 1) * 2, s, Endian.little);
+        pcm48k.setInt16((i * 3 + 2) * 2, s, Endian.little);
+      }
+
+      expect(
+        AcousticChime.decodeRoomChime(pcm48k.buffer.asUint8List()),
+        equals('8888'),
+      );
+    },
+  );
 }

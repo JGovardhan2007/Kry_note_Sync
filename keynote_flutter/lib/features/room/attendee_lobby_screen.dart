@@ -684,6 +684,14 @@ class _AttendeeLobbyScreenState extends ConsumerState<AttendeeLobbyScreen> {
   Widget _buildWifiRangeBar(RoomLiveState live) {
     final mainCode = _resolveMainRoomCode(live);
     final leftSub = ref.watch(lastLeftSubRoomProvider);
+    final hasHandoffContext =
+        widget.room.parentRoomCode != null ||
+        _linkedSubRooms.isNotEmpty ||
+        mainCode != null ||
+        (leftSub != null && widget.room.joinCode != leftSub.joinCode);
+    if (!hasHandoffContext) {
+      return const SizedBox.shrink();
+    }
     final isStrong = _signalReading.status == WifiRangeStatus.inRange;
     final isWeak = _signalReading.status == WifiRangeStatus.weakSignal;
     final signalColor = isStrong

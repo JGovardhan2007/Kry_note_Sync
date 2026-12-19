@@ -438,12 +438,7 @@ class _WelcomeSceneView extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         if (lines.isEmpty)
-          SyncGlassCard(
-            child: Text(
-              scene.body,
-              style: const TextStyle(color: Colors.white, fontSize: 16),
-            ),
-          )
+          const SizedBox.shrink()
         else
           ...List.generate(lines.length, (i) {
             final line = lines[i];
