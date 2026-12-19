@@ -1,0 +1,30 @@
+services:
+  # Development services
+  postgres:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "8090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: keynote
+      POSTGRES_PASSWORD: "RzU-neBjc3CNf4m5xZNAE9aCkLgZDFyI"
+    volumes:
+      - keynote_data:/var/lib/postgresql/data
+
+
+  # Test services
+  postgres_test:
+    image: ghcr.io/serverpod/postgres:16
+    ports:
+      - "9090:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: keynote_test
+      POSTGRES_PASSWORD: "ClA5deJsohvSlhD1lz31kba8IuPVse5h"
+    volumes:
+      - keynote_test_data:/var/lib/postgresql/data
+
+
+volumes:
+  keynote_data:
+  keynote_test_data:
