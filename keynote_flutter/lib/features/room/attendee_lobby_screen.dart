@@ -10,6 +10,7 @@ import '../../core/sync_theme.dart';
 import '../../core/wifi_connect_service.dart';
 import '../../providers/room_provider.dart';
 import '../../providers/room_stream_provider.dart';
+import '../../widgets/animated_sync_background.dart';
 import '../../widgets/mic_panel.dart';
 import '../../widgets/permission_dialog.dart';
 import '../../widgets/poll_panel.dart';
@@ -422,228 +423,255 @@ class _AttendeeLobbyScreenState extends ConsumerState<AttendeeLobbyScreen> {
 
     return Scaffold(
       backgroundColor: SyncTheme.obsidian,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 450),
-        decoration: BoxDecoration(
-          gradient: alertText == null && customTheme != null
-              ? customTheme.gradient
-              : SyncTheme.sceneGradient(gradientType),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 16,
-                ),
-                child: Column(
-                  children: [
-                    SyncRoomHeader(
-                      title: widget.room.title,
-                      joinCode: widget.room.joinCode,
-                      isLive: live.roomState == 'live',
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          PopupMenuButton<String>(
-                            tooltip: 'Display Language',
-                            initialValue: live.preferredLanguage,
-                            onSelected: (lang) {
-                              ref
-                                  .read(roomLiveProvider.notifier)
-                                  .setLanguage(lang);
-                            },
-                            itemBuilder: (context) => const [
-                              PopupMenuItem(
-                                value: 'en',
-                                child: Text('English (EN)'),
-                              ),
-                              PopupMenuItem(
-                                value: 'te',
-                                child: Text('తెలుగు (TE)'),
-                              ),
-                              PopupMenuItem(
-                                value: 'hi',
-                                child: Text('हिन्दी (HI)'),
-                              ),
-                            ],
-                            child: SyncStatusPill(
-                              label: live.preferredLanguage.toUpperCase(),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          if (live.roomState == 'live')
-                            IconButton(
-                              tooltip: 'Ask / Request Mic',
-                              onPressed: () {
-                                setState(
-                                  () => _showMicDrawer = !_showMicDrawer,
-                                );
+      body: AnimatedSyncBackground(
+        baseColor: Colors.transparent,
+        primaryGlow:
+            (alertText == null && customTheme != null
+                    ? customTheme.accent
+                    : const Color(0xFF7B61FF))
+                .withValues(alpha: 0.35),
+        secondaryGlow:
+            (alertText == null && customTheme != null
+                    ? customTheme.accent
+                    : const Color(0xFFE85A1B))
+                .withValues(alpha: 0.25),
+        showHairlines: false,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 450),
+          decoration: BoxDecoration(
+            gradient: alertText == null && customTheme != null
+                ? customTheme.gradient
+                : SyncTheme.sceneGradient(gradientType),
+          ),
+          child: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 22,
+                    vertical: 16,
+                  ),
+                  child: Column(
+                    children: [
+                      SyncRoomHeader(
+                        title: widget.room.title,
+                        joinCode: widget.room.joinCode,
+                        isLive: live.roomState == 'live',
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PopupMenuButton<String>(
+                              tooltip: 'Display Language',
+                              initialValue: live.preferredLanguage,
+                              onSelected: (lang) {
+                                ref
+                                    .read(roomLiveProvider.notifier)
+                                    .setLanguage(lang);
                               },
+                              itemBuilder: (context) => const [
+                                PopupMenuItem(
+                                  value: 'en',
+                                  child: Text('English (EN)'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'te',
+                                  child: Text('తెలుగు (TE)'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'hi',
+                                  child: Text('हिन्दी (HI)'),
+                                ),
+                              ],
+                              child: SyncStatusPill(
+                                label: live.preferredLanguage.toUpperCase(),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            if (live.roomState == 'live')
+                              IconButton(
+                                tooltip: 'Ask / Request Mic',
+                                onPressed: () {
+                                  setState(
+                                    () => _showMicDrawer = !_showMicDrawer,
+                                  );
+                                },
+                                icon: Icon(
+                                  _showMicDrawer || hasApprovedMic
+                                      ? Icons.mic_rounded
+                                      : Icons.mic_none_rounded,
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  size: 20,
+                                ),
+                              ),
+                            IconButton(
+                              tooltip: 'Notifications',
+                              onPressed: _enableNotifications,
                               icon: Icon(
-                                _showMicDrawer || hasApprovedMic
-                                    ? Icons.mic_rounded
-                                    : Icons.mic_none_rounded,
-                                color: Colors.white.withValues(alpha: 0.9),
+                                _notificationsEnabled
+                                    ? Icons.notifications_active_rounded
+                                    : Icons.notifications_none_rounded,
+                                color: Colors.white.withValues(alpha: 0.85),
                                 size: 20,
                               ),
                             ),
-                          IconButton(
-                            tooltip: 'Notifications',
-                            onPressed: _enableNotifications,
-                            icon: Icon(
-                              _notificationsEnabled
-                                  ? Icons.notifications_active_rounded
-                                  : Icons.notifications_none_rounded,
-                              color: Colors.white.withValues(alpha: 0.85),
-                              size: 20,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          IconButton(
-                            tooltip: 'Leave Room',
-                            onPressed: () {
-                              ref
-                                  .read(roomSessionProvider.notifier)
-                                  .leaveRoom();
-                            },
-                            icon: Icon(
-                              Icons.close_rounded,
-                              color: Colors.white.withValues(alpha: 0.8),
-                              size: 20,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (live.checkInToken != null && !live.isCheckedIn) ...[
-                      const SizedBox(height: 12),
-                      SyncGlassCard(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _checkInController,
-                                enabled: !_checkingIn,
-                                style: const TextStyle(color: Colors.white),
-                                textCapitalization:
-                                    TextCapitalization.characters,
-                                decoration: InputDecoration(
-                                  hintText: 'Enter 4-char Check-In Code',
-                                  hintStyle: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.55),
-                                  ),
-                                  isDense: true,
-                                  border: InputBorder.none,
-                                ),
+                            const SizedBox(width: 6),
+                            IconButton(
+                              tooltip: 'Leave Room',
+                              onPressed: () {
+                                ref
+                                    .read(roomSessionProvider.notifier)
+                                    .leaveRoom();
+                              },
+                              icon: Icon(
+                                Icons.close_rounded,
+                                color: Colors.white.withValues(alpha: 0.8),
+                                size: 20,
                               ),
-                            ),
-                            FilledButton(
-                              onPressed: _checkingIn ? null : _submitCheckIn,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: Colors.black,
-                              ),
-                              child: const Text('Check In'),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                    Expanded(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 380),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        transitionBuilder: (child, animation) {
-                          final slide = Tween<Offset>(
-                            begin: const Offset(0, 0.05),
-                            end: Offset.zero,
-                          ).animate(animation);
-                          return FadeTransition(
-                            opacity: animation,
-                            child: SlideTransition(
-                              position: slide,
-                              child: child,
-                            ),
-                          );
-                        },
-                        child: KeyedSubtree(
-                          key: ValueKey(
-                            '${live.roomState}_${live.activeScene?.id}_${alertText != null}_${hasApprovedMic}_$_showMicDrawer',
+                      if (live.checkInToken != null && !live.isCheckedIn) ...[
+                        const SizedBox(height: 12),
+                        SyncGlassCard(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
                           ),
-                          child: alertText != null
-                              ? _buildUrgentAlertTakeover(alertText)
-                              : Center(
-                                  child: SingleChildScrollView(
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        if (live.roomState == 'waiting' ||
-                                            live.activeScene == null)
-                                          _buildWaitingLobby(live)
-                                        else if (hasApprovedMic ||
-                                            _showMicDrawer ||
-                                            live.activeScene!.type == 'qa')
-                                          AttendeeMicView(
-                                            participantId:
-                                                widget.room.participantId,
-                                            micQueue: live.micQueue,
-                                            onRequestMic: (topic) => ref
-                                                .read(roomLiveProvider.notifier)
-                                                .requestMic(topic),
-                                            onCancelRequest: () => ref
-                                                .read(roomLiveProvider.notifier)
-                                                .cancelMicRequest(),
-                                            onSendVoiceBurst: (wavBytes) => ref
-                                                .read(roomLiveProvider.notifier)
-                                                .sendVoiceBurst(wavBytes),
-                                          )
-                                        else if (live.activeScene!.type ==
-                                                'poll' &&
-                                            live.activePoll != null)
-                                          AttendeePollView(
-                                            poll: live.activePoll!,
-                                            myVoteIndex: live.myVoteIndex,
-                                            onVote: (optionIndex) => ref
-                                                .read(roomLiveProvider.notifier)
-                                                .submitVote(
-                                                  live.activePoll!.pollId,
-                                                  optionIndex,
-                                                ),
-                                          )
-                                        else
-                                          SceneView(
-                                            scene: live.activeScene!,
-                                            onSwitchRoom: (code) => ref
-                                                .read(
-                                                  roomSessionProvider.notifier,
-                                                )
-                                                .switchToRoom(code),
-                                          ),
-                                        if (live.captions.isNotEmpty) ...[
-                                          const SizedBox(height: 16),
-                                          LiveCaptionsCard(
-                                            captions: live.captions,
-                                          ),
-                                        ],
-                                      ],
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _checkInController,
+                                  enabled: !_checkingIn,
+                                  style: const TextStyle(color: Colors.white),
+                                  textCapitalization:
+                                      TextCapitalization.characters,
+                                  decoration: InputDecoration(
+                                    hintText: 'Enter 4-char Check-In Code',
+                                    hintStyle: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.55,
+                                      ),
                                     ),
+                                    isDense: true,
+                                    border: InputBorder.none,
                                   ),
                                 ),
+                              ),
+                              FilledButton(
+                                onPressed: _checkingIn ? null : _submitCheckIn,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: Colors.black,
+                                ),
+                                child: const Text('Check In'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 380),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) {
+                            final slide = Tween<Offset>(
+                              begin: const Offset(0, 0.05),
+                              end: Offset.zero,
+                            ).animate(animation);
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: slide,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: KeyedSubtree(
+                            key: ValueKey(
+                              '${live.roomState}_${live.activeScene?.id}_${alertText != null}_${hasApprovedMic}_$_showMicDrawer',
+                            ),
+                            child: alertText != null
+                                ? _buildUrgentAlertTakeover(alertText)
+                                : Center(
+                                    child: SingleChildScrollView(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          if (live.roomState == 'waiting' ||
+                                              live.activeScene == null)
+                                            _buildWaitingLobby(live)
+                                          else if (hasApprovedMic ||
+                                              _showMicDrawer ||
+                                              live.activeScene!.type == 'qa')
+                                            AttendeeMicView(
+                                              participantId:
+                                                  widget.room.participantId,
+                                              micQueue: live.micQueue,
+                                              onRequestMic: (topic) => ref
+                                                  .read(
+                                                    roomLiveProvider.notifier,
+                                                  )
+                                                  .requestMic(topic),
+                                              onCancelRequest: () => ref
+                                                  .read(
+                                                    roomLiveProvider.notifier,
+                                                  )
+                                                  .cancelMicRequest(),
+                                              onSendVoiceBurst: (wavBytes) =>
+                                                  ref
+                                                      .read(
+                                                        roomLiveProvider
+                                                            .notifier,
+                                                      )
+                                                      .sendVoiceBurst(wavBytes),
+                                            )
+                                          else if (live.activeScene!.type ==
+                                                  'poll' &&
+                                              live.activePoll != null)
+                                            AttendeePollView(
+                                              poll: live.activePoll!,
+                                              myVoteIndex: live.myVoteIndex,
+                                              onVote: (optionIndex) => ref
+                                                  .read(
+                                                    roomLiveProvider.notifier,
+                                                  )
+                                                  .submitVote(
+                                                    live.activePoll!.pollId,
+                                                    optionIndex,
+                                                  ),
+                                            )
+                                          else
+                                            SceneView(
+                                              scene: live.activeScene!,
+                                              onSwitchRoom: (code) => ref
+                                                  .read(
+                                                    roomSessionProvider
+                                                        .notifier,
+                                                  )
+                                                  .switchToRoom(code),
+                                            ),
+                                          if (live.captions.isNotEmpty) ...[
+                                            const SizedBox(height: 16),
+                                            LiveCaptionsCard(
+                                              captions: live.captions,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                          ),
                         ),
                       ),
-                    ),
-                    _buildWifiRangeBar(live),
-                  ],
+                      _buildWifiRangeBar(live),
+                    ],
+                  ),
                 ),
               ),
             ),

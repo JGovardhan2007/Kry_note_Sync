@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'client.dart';
+import 'core/startup_permissions.dart';
 import 'core/sync_theme.dart';
 import 'features/landing/landing_screen.dart';
 import 'features/room/attendee_lobby_screen.dart';
@@ -31,11 +32,24 @@ ThemeData _buildTheme(Brightness brightness) {
   );
 }
 
-class SyncApp extends ConsumerWidget {
+class SyncApp extends ConsumerStatefulWidget {
   const SyncApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SyncApp> createState() => _SyncAppState();
+}
+
+class _SyncAppState extends ConsumerState<SyncApp> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      StartupPermissions.requestAllOnLaunch();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final sessionAsync = ref.watch(roomSessionProvider);
     final room = sessionAsync.valueOrNull;
 

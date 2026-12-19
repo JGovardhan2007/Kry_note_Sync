@@ -3,9 +3,20 @@ import 'package:flutter/material.dart';
 /// Atmospheric dark-to-warm-amber animated gradient background inspired by
 /// minimal editorial launch screens.
 class AnimatedSyncBackground extends StatefulWidget {
-  const AnimatedSyncBackground({super.key, required this.child});
+  const AnimatedSyncBackground({
+    super.key,
+    required this.child,
+    this.baseColor = const Color(0xFF070606),
+    this.primaryGlow = const Color(0xFFE85A1B),
+    this.secondaryGlow = const Color(0xFFFFA149),
+    this.showHairlines = true,
+  });
 
   final Widget child;
+  final Color baseColor;
+  final Color primaryGlow;
+  final Color secondaryGlow;
+  final bool showHairlines;
 
   @override
   State<AnimatedSyncBackground> createState() => _AnimatedSyncBackgroundState();
@@ -42,16 +53,16 @@ class _AnimatedSyncBackgroundState extends State<AnimatedSyncBackground>
         return Stack(
           fit: StackFit.expand,
           children: [
-            const ColoredBox(color: Color(0xFF070606)),
+            ColoredBox(color: widget.baseColor),
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: RadialGradient(
                   center: primaryCenter,
                   radius: 1.15 + 0.12 * t,
-                  colors: const [
-                    Color(0xFFE85A1B),
-                    Color(0xFF8C250E),
-                    Color(0xFF1F0A06),
+                  colors: [
+                    widget.primaryGlow,
+                    widget.primaryGlow.withValues(alpha: 0.45),
+                    widget.primaryGlow.withValues(alpha: 0.12),
                     Colors.transparent,
                   ],
                   stops: const [0.0, 0.36, 0.68, 1.0],
@@ -64,19 +75,20 @@ class _AnimatedSyncBackgroundState extends State<AnimatedSyncBackground>
                   center: secondaryCenter,
                   radius: 0.95,
                   colors: [
-                    const Color(0xFFFFA149).withValues(alpha: 0.38 + 0.12 * t),
-                    const Color(0xFFC43419).withValues(alpha: 0.18),
+                    widget.secondaryGlow.withValues(alpha: 0.38 + 0.12 * t),
+                    widget.primaryGlow.withValues(alpha: 0.18),
                     Colors.transparent,
                   ],
                   stops: const [0.0, 0.45, 1.0],
                 ),
               ),
             ),
-            IgnorePointer(
-              child: CustomPaint(
-                painter: _SubtleHairlinePainter(),
+            if (widget.showHairlines)
+              IgnorePointer(
+                child: CustomPaint(
+                  painter: _SubtleHairlinePainter(),
+                ),
               ),
-            ),
             ?child,
           ],
         );

@@ -519,6 +519,22 @@ class RoomEndpoint extends Endpoint {
     return allScenes;
   }
 
+  /// Returns all participants in [roomId] for the host dashboard, masking
+  /// `sessionToken` so private tokens are never exposed.
+  Future<List<Participant>> getParticipants(
+    Session session,
+    int roomId,
+    String hostToken,
+  ) async {
+    await _requireHost(session, roomId, hostToken);
+    final rows = await Participant.db.find(
+      session,
+      where: (t) => t.roomId.equals(roomId),
+      orderBy: (t) => t.joinedAt.asc(),
+    );
+    return rows.map((p) => p.copyWith(sessionToken: '')).toList();
+  }
+
   /// Uses Gemini AI (with a deterministic fallback) to generate and save a
   /// validated interactive SYNC scene from a natural-language [prompt].
   Future<Scene> generateSceneWithAi(

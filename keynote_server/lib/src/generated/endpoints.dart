@@ -887,6 +887,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['sceneIds'],
                   ),
         ),
+        'getParticipants': _is.MethodConnector(
+          name: 'getParticipants',
+          params: {
+            'roomId': _is.ParameterDescription(
+              name: 'roomId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['room'] as _io7erjyw.RoomEndpoint).getParticipants(
+                    session,
+                    params['roomId'],
+                    params['hostToken'],
+                  ),
+        ),
         'generateSceneWithAi': _is.MethodConnector(
           name: 'generateSceneWithAi',
           params: {

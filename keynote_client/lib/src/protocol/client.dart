@@ -16,6 +16,7 @@ import 'package:http/http.dart' as _i85jenna;
 import 'package:keynote_client/src/protocol/greetings/greeting.dart'
     as _iya9fbql;
 import 'package:keynote_client/src/protocol/mic_request.dart' as _il7m2h6l;
+import 'package:keynote_client/src/protocol/participant.dart' as _ijolsohe;
 import 'package:keynote_client/src/protocol/poll_summary.dart' as _i55397vm;
 import 'package:keynote_client/src/protocol/room_event.dart' as _iljzy4y7;
 import 'package:keynote_client/src/protocol/room_join_result.dart' as _ihewmpjf;
@@ -645,6 +646,20 @@ class EndpointRoom extends _isc.EndpointRef {
       'roomId': roomId,
       'hostToken': hostToken,
       'sceneIds': sceneIds,
+    },
+  );
+
+  /// Returns all participants in [roomId] for the host dashboard, masking
+  /// `sessionToken` so private tokens are never exposed.
+  _ida.Future<List<_ijolsohe.Participant>> getParticipants(
+    int roomId,
+    String hostToken,
+  ) => caller.callServerEndpoint<List<_ijolsohe.Participant>>(
+    'room',
+    'getParticipants',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
     },
   );
 

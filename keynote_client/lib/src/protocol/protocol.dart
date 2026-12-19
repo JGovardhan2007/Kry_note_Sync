@@ -11,6 +11,7 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:keynote_client/src/protocol/participant.dart' as _ijolsohe;
 import 'package:keynote_client/src/protocol/room_preview.dart' as _iyn7r0k1;
 import 'package:keynote_client/src/protocol/scene.dart' as _i6lcwwlq;
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
@@ -102,6 +103,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_iyn7r0k1.RoomPreview>>,
           _isc.getType<List<_i6lcwwlq.Scene>>,
           _isc.getType<List<int>>,
+          _isc.getType<List<_ijolsohe.Participant>>,
         ],
         modules: const [
           _iaic.Protocol.new,
@@ -303,6 +305,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;
+    }
+    if (t == List<_ijolsohe.Participant>) {
+      return (data as List)
+              .map((e) => deserialize<_ijolsohe.Participant>(e))
+              .toList()
+          as T;
     }
     final modules = deserializationMetadata.modulesForDeserialization(
       t,

@@ -17,6 +17,7 @@ import 'dart:typed_data' as _idt;
 import 'package:keynote_server/src/generated/greetings/greeting.dart'
     as _iv5jiylc;
 import 'package:keynote_server/src/generated/mic_request.dart' as _i66pgajt;
+import 'package:keynote_server/src/generated/participant.dart' as _i17uo2of;
 import 'package:keynote_server/src/generated/poll_summary.dart' as _ig4zxqcw;
 import 'package:keynote_server/src/generated/room_event.dart' as _i5reh4sm;
 import 'package:keynote_server/src/generated/room_join_result.dart'
@@ -1332,6 +1333,41 @@ class _RoomEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<List<_i09at1lx.Scene>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_i17uo2of.Participant>> getParticipants(
+    _ist.TestSessionBuilder sessionBuilder,
+    int roomId,
+    String hostToken,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'getParticipants',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'getParticipants',
+          parameters: _ist.testObjectToJson({
+            'roomId': roomId,
+            'hostToken': hostToken,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i17uo2of.Participant>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

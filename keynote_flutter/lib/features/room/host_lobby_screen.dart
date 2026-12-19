@@ -13,6 +13,7 @@ import '../../core/sync_theme.dart';
 import '../../core/wifi_connect_service.dart';
 import '../../providers/room_provider.dart';
 import '../../providers/room_stream_provider.dart';
+import '../../widgets/animated_sync_background.dart';
 import '../../widgets/mic_panel.dart';
 import '../../widgets/permission_dialog.dart';
 import '../../widgets/poll_panel.dart';
@@ -418,148 +419,156 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
 
     return Scaffold(
       backgroundColor: SyncTheme.obsidian,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: Column(
-              children: [
-                // Top Bar (`03_Host_Live_Scenes` + Draft mode controls)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 16, 10),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Back to Dashboard',
-                        onPressed: () {
-                          ref
-                              .read(roomSessionProvider.notifier)
-                              .exitToHostDashboard();
-                        },
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
-                          color: Colors.white,
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          widget.room.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+      body: AnimatedSyncBackground(
+        baseColor: SyncTheme.obsidian,
+        primaryGlow: const Color(0xFF4C1D95),
+        secondaryGlow: const Color(0xFF7B61FF),
+        showHairlines: false,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 680),
+              child: Column(
+                children: [
+                  // Top Bar (`03_Host_Live_Scenes` + Draft mode controls)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 14, 16, 10),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          tooltip: 'Back to Dashboard',
+                          onPressed: () {
+                            ref
+                                .read(roomSessionProvider.notifier)
+                                .exitToHostDashboard();
+                          },
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
                             color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      ),
-                      SyncStatusPill(
-                        label: isDraft
-                            ? 'DRAFT • #${widget.room.joinCode}'
-                            : 'LIVE • ${live.participantCount}',
-                        showDot: true,
-                        dotColor: isDraft
-                            ? Colors.amberAccent
-                            : const Color(0xFF4ADE80),
-                      ),
-                      const SizedBox(width: 6),
-                      IconButton(
-                        tooltip: 'Room QR & Sound Key',
-                        onPressed: _showQrDialog,
-                        icon: Icon(
-                          Icons.qr_code_2_rounded,
-                          color: Colors.white.withValues(alpha: 0.85),
-                          size: 20,
-                        ),
-                      ),
-                      if (isDraft)
-                        FilledButton(
-                          onPressed: _isBusy
-                              ? null
-                              : () => _runAction(
-                                  () => ref
-                                      .read(roomLiveProvider.notifier)
-                                      .startRoom(sceneId: live.activeScene?.id),
-                                ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: Colors.black,
-                            shape: const StadiumBorder(),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                          ),
-                          child: const Text(
-                            'Start Event',
-                            style: TextStyle(
+                        Expanded(
+                          child: Text(
+                            widget.room.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
                               fontWeight: FontWeight.w800,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        )
-                      else
-                        TextButton(
-                          onPressed: _isBusy ? null : _confirmEndRoom,
-                          child: const Text(
-                            'End',
-                            style: TextStyle(
-                              color: Color(0xFFFB7185),
-                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: IndexedStack(
-                    index: _selectedTab,
-                    children: [
-                      _buildScenesTab(live),
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.all(20),
-                        child: HostPollCard(
-                          poll: live.activePoll,
-                          isBusy: _isBusy,
-                          onLaunchPoll: _showLaunchPollDialog,
-                          onClosePoll: (pollId) => _runAction(
-                            () => ref
-                                .read(roomLiveProvider.notifier)
-                                .closePoll(pollId),
+                        SyncStatusPill(
+                          label: isDraft
+                              ? 'DRAFT • #${widget.room.joinCode}'
+                              : 'LIVE • ${live.participantCount}',
+                          showDot: true,
+                          dotColor: isDraft
+                              ? Colors.amberAccent
+                              : const Color(0xFF4ADE80),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Room QR & Sound Key',
+                          onPressed: _showQrDialog,
+                          icon: Icon(
+                            Icons.qr_code_2_rounded,
+                            color: Colors.white.withValues(alpha: 0.85),
+                            size: 20,
                           ),
                         ),
-                      ),
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.all(20),
-                        child: HostMicQueueCard(
-                          roomId: widget.room.roomId,
-                          hostToken: widget.room.hostToken!,
-                          micQueue: live.micQueue,
-                          isBusy: _isBusy,
-                          onApproveSpeaker: (id) => _runAction(
-                            () => ref
-                                .read(roomLiveProvider.notifier)
-                                .approveSpeaker(id),
+                        if (isDraft)
+                          FilledButton(
+                            onPressed: _isBusy
+                                ? null
+                                : () => _runAction(
+                                    () => ref
+                                        .read(roomLiveProvider.notifier)
+                                        .startRoom(
+                                          sceneId: live.activeScene?.id,
+                                        ),
+                                  ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: Colors.white,
+                              foregroundColor: Colors.black,
+                              shape: const StadiumBorder(),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                            ),
+                            child: const Text(
+                              'Start Event',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                          )
+                        else
+                          TextButton(
+                            onPressed: _isBusy ? null : _confirmEndRoom,
+                            child: const Text(
+                              'End',
+                              style: TextStyle(
+                                color: Color(0xFFFB7185),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          onEndSpeaker: (id) => _runAction(
-                            () => ref
-                                .read(roomLiveProvider.notifier)
-                                .endSpeaker(id),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _selectedTab,
+                      children: [
+                        _buildScenesTab(live),
+                        SingleChildScrollView(
+                          padding: const EdgeInsets.all(20),
+                          child: HostPollCard(
+                            poll: live.activePoll,
+                            isBusy: _isBusy,
+                            onLaunchPoll: _showLaunchPollDialog,
+                            onClosePoll: (pollId) => _runAction(
+                              () => ref
+                                  .read(roomLiveProvider.notifier)
+                                  .closePoll(pollId),
+                            ),
                           ),
                         ),
-                      ),
-                      _buildMoreTab(live),
-                    ],
+                        SingleChildScrollView(
+                          padding: const EdgeInsets.all(20),
+                          child: HostMicQueueCard(
+                            roomId: widget.room.roomId,
+                            hostToken: widget.room.hostToken!,
+                            micQueue: live.micQueue,
+                            isBusy: _isBusy,
+                            onApproveSpeaker: (id) => _runAction(
+                              () => ref
+                                  .read(roomLiveProvider.notifier)
+                                  .approveSpeaker(id),
+                            ),
+                            onEndSpeaker: (id) => _runAction(
+                              () => ref
+                                  .read(roomLiveProvider.notifier)
+                                  .endSpeaker(id),
+                            ),
+                          ),
+                        ),
+                        _buildMoreTab(live),
+                      ],
+                    ),
                   ),
-                ),
-                // Custom Sleek Bottom Bar (`Scenes | Polls | Mic | Tools`)
-                _HostBottomBar(
-                  selectedIndex: _selectedTab,
-                  pendingMicCount: pendingMicCount,
-                  onSelect: (i) => setState(() => _selectedTab = i),
-                ),
-              ],
+                  // Custom Sleek Bottom Bar (`Scenes | Polls | Mic | Tools`)
+                  _HostBottomBar(
+                    selectedIndex: _selectedTab,
+                    pendingMicCount: pendingMicCount,
+                    onSelect: (i) => setState(() => _selectedTab = i),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -843,6 +852,131 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
             color: Colors.white,
             fontSize: 22,
             fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 16),
+        SyncGlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.people_alt_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Participants (${live.participantCount})',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Refresh Participants',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {}),
+                    icon: Icon(
+                      Icons.refresh_rounded,
+                      size: 18,
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (widget.room.hostToken != null)
+                FutureBuilder<List<Participant>>(
+                  future: client.room.getParticipants(
+                    widget.room.roomId,
+                    widget.room.hostToken!,
+                  ),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting &&
+                        !snapshot.hasData) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: LinearProgressIndicator(minHeight: 2),
+                      );
+                    }
+                    final participants = snapshot.data ?? const [];
+                    if (participants.isEmpty) {
+                      return Text(
+                        'No participants yet.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.65),
+                          fontSize: 12.5,
+                        ),
+                      );
+                    }
+                    return Column(
+                      children: participants.map((p) {
+                        final isHost = p.role == 'host';
+                        final checkedIn = p.checkedInAt != null;
+                        final joinedTime =
+                            '${p.joinedAt.toLocal().hour.toString().padLeft(2, '0')}:${p.joinedAt.toLocal().minute.toString().padLeft(2, '0')}';
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 14,
+                                backgroundColor: isHost
+                                    ? const Color(0xFF7B61FF)
+                                    : Colors.white.withValues(alpha: 0.14),
+                                child: Text(
+                                  p.nickname.isNotEmpty
+                                      ? p.nickname[0].toUpperCase()
+                                      : '?',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      p.nickname,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${isHost ? 'Host' : 'Attendee'} • Joined $joinedTime',
+                                      style: TextStyle(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (checkedIn)
+                                const SyncStatusPill(
+                                  label: 'Checked In',
+                                  showDot: true,
+                                  dotColor: Color(0xFF4ADE80),
+                                ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 16),
