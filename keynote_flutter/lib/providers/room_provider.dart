@@ -11,6 +11,211 @@ import '../client.dart';
 final lastLeftSubRoomProvider =
     StateProvider<({String joinCode, String title})?>((ref) => null);
 
+/// Controls whether the Host Home Dashboard is currently open when no room
+/// control screen is active.
+final hostDashboardOpenProvider = StateProvider<bool>((ref) => false);
+
+/// Locally persisted host room entry so hosts can create multiple draft/live
+/// rooms ahead of time and manage them from the Host Dashboard without login.
+class HostedRoomEntry {
+  const HostedRoomEntry({
+    required this.roomId,
+    required this.joinCode,
+    required this.title,
+    required this.state,
+    required this.hostToken,
+    required this.sessionToken,
+    required this.nickname,
+    this.participantId,
+    this.participantCount = 1,
+    this.parentRoomCode,
+    this.parentRoomTitle,
+    required this.createdAtIso,
+  });
+
+  final int roomId;
+  final String joinCode;
+  final String title;
+  final String state;
+  final String hostToken;
+  final String sessionToken;
+  final String nickname;
+  final int? participantId;
+  final int participantCount;
+  final String? parentRoomCode;
+  final String? parentRoomTitle;
+  final String createdAtIso;
+
+  HostedRoomEntry copyWith({
+    String? title,
+    String? state,
+    int? participantCount,
+  }) {
+    return HostedRoomEntry(
+      roomId: roomId,
+      joinCode: joinCode,
+      title: title ?? this.title,
+      state: state ?? this.state,
+      hostToken: hostToken,
+      sessionToken: sessionToken,
+      nickname: nickname,
+      participantId: participantId,
+      participantCount: participantCount ?? this.participantCount,
+      parentRoomCode: parentRoomCode,
+      parentRoomTitle: parentRoomTitle,
+      createdAtIso: createdAtIso,
+    );
+  }
+
+  RoomJoinResult toJoinResult() => RoomJoinResult(
+    roomId: roomId,
+    participantId: participantId,
+    joinCode: joinCode,
+    title: title,
+    state: state,
+    sessionToken: sessionToken,
+    hostToken: hostToken,
+    role: 'host',
+    nickname: nickname,
+    participantCount: participantCount,
+    parentRoomCode: parentRoomCode,
+    parentRoomTitle: parentRoomTitle,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'roomId': roomId,
+    'joinCode': joinCode,
+    'title': title,
+    'state': state,
+    'hostToken': hostToken,
+    'sessionToken': sessionToken,
+    'nickname': nickname,
+    'participantId': participantId,
+    'participantCount': participantCount,
+    'parentRoomCode': parentRoomCode,
+    'parentRoomTitle': parentRoomTitle,
+    'createdAtIso': createdAtIso,
+  };
+
+  factory HostedRoomEntry.fromJson(Map<String, dynamic> map) {
+    return HostedRoomEntry(
+      roomId: map['roomId'] as int,
+      joinCode: map['joinCode'] as String,
+      title: map['title'] as String,
+      state: (map['state'] as String?) ?? 'waiting',
+      hostToken: map['hostToken'] as String,
+      sessionToken: map['sessionToken'] as String,
+      nickname: (map['nickname'] as String?) ?? 'Host',
+      participantId: map['participantId'] as int?,
+      participantCount: (map['participantCount'] as int?) ?? 1,
+      parentRoomCode: map['parentRoomCode'] as String?,
+      parentRoomTitle: map['parentRoomTitle'] as String?,
+      createdAtIso:
+          (map['createdAtIso'] as String?) ?? DateTime.now().toIso8601String(),
+    );
+  }
+}
+
+final hostedRoomsProvider =
+    AsyncNotifierProvider<HostedRoomsNotifier, List<HostedRoomEntry>>(
+      HostedRoomsNotifier.new,
+    );
+
+class HostedRoomsNotifier extends AsyncNotifier<List<HostedRoomEntry>> {
+  static const _storageKey = 'sync_hosted_rooms';
+
+  @override
+  Future<List<HostedRoomEntry>> build() async {
+    final local = await _loadLocal();
+    return await _syncStatuses(local);
+  }
+
+  Future<List<HostedRoomEntry>> _loadLocal() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      return decoded
+          .whereType<Map>()
+          .map((e) => HostedRoomEntry.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _saveLocal(List<HostedRoomEntry> entries) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      _storageKey,
+      jsonEncode(entries.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  Future<List<HostedRoomEntry>> _syncStatuses(
+    List<HostedRoomEntry> entries,
+  ) async {
+    final synced = <HostedRoomEntry>[];
+    for (final entry in entries) {
+      try {
+        final live = await client.room.getRoomState(
+          entry.roomId,
+          entry.sessionToken,
+        );
+        synced.add(
+          entry.copyWith(
+            title: live.title,
+            state: live.state,
+            participantCount: live.participantCount,
+          ),
+        );
+      } catch (_) {
+        synced.add(entry);
+      }
+    }
+    await _saveLocal(synced);
+    return synced;
+  }
+
+  Future<void> saveRoom(RoomJoinResult result) async {
+    if (result.hostToken == null || result.hostToken!.isEmpty) return;
+    final current = state.valueOrNull ?? await _loadLocal();
+    final entry = HostedRoomEntry(
+      roomId: result.roomId,
+      joinCode: result.joinCode,
+      title: result.title,
+      state: result.state,
+      hostToken: result.hostToken!,
+      sessionToken: result.sessionToken,
+      nickname: result.nickname,
+      participantId: result.participantId,
+      participantCount: result.participantCount,
+      parentRoomCode: result.parentRoomCode,
+      parentRoomTitle: result.parentRoomTitle,
+      createdAtIso: DateTime.now().toIso8601String(),
+    );
+    final updated = [
+      entry,
+      ...current.where((e) => e.roomId != result.roomId),
+    ];
+    await _saveLocal(updated);
+    state = AsyncData(updated);
+  }
+
+  Future<void> refreshAll() async {
+    final current = state.valueOrNull ?? await _loadLocal();
+    state = AsyncData(await _syncStatuses(current));
+  }
+
+  Future<void> removeRoom(int roomId) async {
+    final current = state.valueOrNull ?? await _loadLocal();
+    final updated = current.where((e) => e.roomId != roomId).toList();
+    await _saveLocal(updated);
+    state = AsyncData(updated);
+  }
+}
+
 /// Holds the active Sync room session (`null` when not in a room),
 /// automatically resuming from local storage on app startup.
 final roomSessionProvider =
@@ -110,8 +315,45 @@ class RoomSessionNotifier extends AsyncNotifier<RoomJoinResult?> {
         parentRoomCode: parentRoomCode,
       );
       await _saveSession(created);
+      await ref.read(hostedRoomsProvider.notifier).saveRoom(created);
       return created;
     });
+  }
+
+  /// Opens a previously hosted Draft or Live room from the Host Dashboard.
+  Future<void> openHostedRoom(HostedRoomEntry entry) async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final fetched = await client.room.getRoomState(
+        entry.roomId,
+        entry.sessionToken,
+      );
+      final resumed = RoomJoinResult(
+        roomId: fetched.roomId,
+        participantId: fetched.participantId ?? entry.participantId,
+        joinCode: fetched.joinCode,
+        title: fetched.title,
+        state: fetched.state,
+        sessionToken: fetched.sessionToken,
+        hostToken: entry.hostToken,
+        role: 'host',
+        nickname: fetched.nickname,
+        participantCount: fetched.participantCount,
+        parentRoomCode: fetched.parentRoomCode,
+        parentRoomTitle: fetched.parentRoomTitle,
+      );
+      await _saveSession(resumed);
+      await ref.read(hostedRoomsProvider.notifier).saveRoom(resumed);
+      return resumed;
+    });
+  }
+
+  /// Returns the host to the Host Home Dashboard without ending the room.
+  Future<void> exitToHostDashboard() async {
+    await _clearSavedSession();
+    ref.read(hostDashboardOpenProvider.notifier).state = true;
+    state = const AsyncData(null);
+    await ref.read(hostedRoomsProvider.notifier).refreshAll();
   }
 
   /// Fetches a public room invitation preview without joining yet.

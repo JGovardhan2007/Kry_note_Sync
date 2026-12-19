@@ -23,9 +23,6 @@ class LandingScreen extends ConsumerStatefulWidget {
 class _LandingScreenState extends ConsumerState<LandingScreen> {
   final _joinCodeController = TextEditingController();
   final _attendeeNicknameController = TextEditingController();
-  final _roomTitleController = TextEditingController();
-  final _hostNicknameController = TextEditingController();
-  final _parentRoomCodeController = TextEditingController();
 
   RoomPreview? _invitation;
   String? _localError;
@@ -49,9 +46,6 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
   void dispose() {
     _joinCodeController.dispose();
     _attendeeNicknameController.dispose();
-    _roomTitleController.dispose();
-    _hostNicknameController.dispose();
-    _parentRoomCodeController.dispose();
     super.dispose();
   }
 
@@ -262,131 +256,6 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
     );
   }
 
-  Future<void> _showHostSheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF141110),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: 24,
-          right: 24,
-          top: 24,
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Host a Room',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _roomTitleController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: 'Session Title',
-                labelStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: Color(0xFFE85A1B)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _hostNicknameController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: 'Your Name',
-                labelStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: Color(0xFFE85A1B)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _parentRoomCodeController,
-              keyboardType: TextInputType.number,
-              maxLength: 4,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                counterText: '',
-                labelText: 'Main Room Code (optional, for Sub-Rooms)',
-                labelStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.22),
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: Color(0xFFE85A1B)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: () {
-                final parentCode = _parentRoomCodeController.text.trim();
-                Navigator.pop(sheetContext);
-                ref
-                    .read(roomSessionProvider.notifier)
-                    .createRoom(
-                      title: _roomTitleController.text,
-                      hostNickname: _hostNicknameController.text,
-                      parentRoomCode: parentCode.isEmpty ? null : parentCode,
-                    );
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: const Text(
-                'Create Room',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final roomAsync = ref.watch(roomSessionProvider);
@@ -514,7 +383,11 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
             _GlassCircleButton(
               tooltip: 'Host a Room',
               icon: Icons.hub_rounded,
-              onPressed: isLoading ? null : _showHostSheet,
+              onPressed: isLoading
+                  ? null
+                  : () {
+                      ref.read(hostDashboardOpenProvider.notifier).state = true;
+                    },
             ),
             const Spacer(),
             FilledButton.icon(

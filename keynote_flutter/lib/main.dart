@@ -6,6 +6,7 @@ import 'client.dart';
 import 'core/sync_theme.dart';
 import 'features/landing/landing_screen.dart';
 import 'features/room/attendee_lobby_screen.dart';
+import 'features/room/host_dashboard_screen.dart';
 import 'features/room/host_lobby_screen.dart';
 import 'providers/room_provider.dart';
 import 'widgets/animated_sync_background.dart';
@@ -63,7 +64,10 @@ class SyncApp extends ConsumerWidget {
         ),
       );
     } else if (room == null) {
-      home = const LandingScreen();
+      final showDashboard = ref.watch(hostDashboardOpenProvider);
+      home = showDashboard
+          ? const HostDashboardScreen()
+          : const LandingScreen();
     } else if (room.role == 'host' && room.hostToken != null) {
       home = HostLobbyScreen(room: room);
     } else {

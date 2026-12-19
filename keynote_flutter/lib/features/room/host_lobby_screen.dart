@@ -408,9 +408,21 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
               children: [
                 // Top Bar (`03_Host_Live_Scenes`)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 14, 20, 10),
                   child: Row(
                     children: [
+                      IconButton(
+                        tooltip: 'Back to Dashboard',
+                        onPressed: () {
+                          ref
+                              .read(roomSessionProvider.notifier)
+                              .exitToHostDashboard();
+                        },
+                        icon: const Icon(
+                          Icons.arrow_back_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
                       Expanded(
                         child: Text(
                           widget.room.title,
@@ -513,8 +525,11 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
                 Row(
                   children: [
                     IconButton(
+                      tooltip: 'Back to Dashboard',
                       onPressed: () {
-                        ref.read(roomSessionProvider.notifier).leaveRoom();
+                        ref
+                            .read(roomSessionProvider.notifier)
+                            .exitToHostDashboard();
                       },
                       icon: const Icon(
                         Icons.arrow_back_rounded,
@@ -522,9 +537,9 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
                       ),
                     ),
                     const SizedBox(width: 4),
-                    const Text(
-                      'New Room',
-                      style: TextStyle(
+                    Text(
+                      widget.room.title,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
