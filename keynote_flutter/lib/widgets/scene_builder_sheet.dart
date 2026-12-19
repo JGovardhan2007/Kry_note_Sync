@@ -99,6 +99,8 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _descCtrl = TextEditingController();
 
     if (existing != null) {
+      final parsedTheme = SceneThemeSpec.tryParseFromSceneBody(existing.body);
+      if (parsedTheme != null) _selectedTheme = parsedTheme;
       if (_selectedType == 'dynamic') {
         try {
           final decoded = jsonDecode(existing.body) as Map<String, dynamic>;
@@ -108,10 +110,6 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
               .toString();
           _htmlCtrl.text = (decoded['html'] ?? '').toString();
           _descCtrl.text = (decoded['description'] ?? '').toString();
-          final parsedTheme = SceneThemeSpec.tryParseFromSceneBody(
-            existing.body,
-          );
-          if (parsedTheme != null) _selectedTheme = parsedTheme;
           final action = decoded['action'];
           if (action is Map && action['type'] != null) {
             _actionType = action['type'].toString();
@@ -120,11 +118,9 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
           _descCtrl.text = existing.body;
         }
       } else {
-        final lines = existing.body
-            .split('\n')
-            .map((e) => e.trim())
-            .where((e) => e.isNotEmpty)
-            .toList();
+        final lines = SceneThemeSpec.stripThemeHeader(
+          existing.body,
+        ).split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
         final parsed = <(String, String)>[];
         for (final line in lines) {
           final lower = line.toLowerCase();
@@ -301,7 +297,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
       };
       finalBody = jsonEncode(payload);
     } else {
-      final parts = <String>[];
+      final parts = <String>[_selectedTheme.toHeaderLine()];
       if (_selectedType == 'schedule') {
         if (_wifiCtrl.text.trim().isNotEmpty) {
           parts.add('Wi-Fi: ${_wifiCtrl.text.trim()}');
@@ -538,6 +534,8 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                   hint: 'e.g. Main Hall, Floor 2',
                 ),
                 const SizedBox(height: 16),
+                _buildThemeAndFontSection(),
+                const SizedBox(height: 16),
                 if (_selectedType == 'dynamic') ...[
                   _PillSelector(
                     items: const [
@@ -548,47 +546,6 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                     ],
                     selected: _dynamicKind,
                     onSelect: (v) => setState(() => _dynamicKind = v),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'THEME & COLORS',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: SceneThemeSpec.presets.map((preset) {
-                      final selected = _selectedTheme.name == preset.name;
-                      return ChoiceChip(
-                        selected: selected,
-                        selectedColor: preset.accent.withValues(alpha: 0.25),
-                        backgroundColor: Colors.white.withValues(alpha: 0.06),
-                        side: BorderSide(
-                          color: selected
-                              ? preset.accent
-                              : Colors.white.withValues(alpha: 0.14),
-                        ),
-                        avatar: CircleAvatar(
-                          backgroundColor: preset.accent,
-                          radius: 8,
-                        ),
-                        label: Text(
-                          preset.name,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                          ),
-                        ),
-                        onSelected: (_) =>
-                            setState(() => _selectedTheme = preset),
-                      );
-                    }).toList(),
                   ),
                   const SizedBox(height: 14),
                   _GlassInput(
@@ -806,6 +763,164 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildThemeAndFontSection() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: _selectedTheme.gradient,
+        border: Border.all(
+          color: _selectedTheme.accent.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'THEME & COLORS',
+            style: TextStyle(
+              color: _selectedTheme.foreground.withValues(alpha: 0.72),
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.0,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: SceneThemeSpec.presets.map((preset) {
+              final selected = _selectedTheme.name == preset.name;
+              return ChoiceChip(
+                selected: selected,
+                selectedColor: preset.accent.withValues(alpha: 0.3),
+                backgroundColor: Colors.black.withValues(alpha: 0.28),
+                side: BorderSide(
+                  color: selected
+                      ? preset.accent
+                      : Colors.white.withValues(alpha: 0.2),
+                ),
+                avatar: CircleAvatar(
+                  backgroundColor: preset.accent,
+                  radius: 8,
+                ),
+                label: Text(
+                  preset.name,
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+                onSelected: (_) => setState(
+                  () => _selectedTheme = preset.copyWith(
+                    fontStyle: _selectedTheme.fontStyle,
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'BACKGROUND & ACCENT',
+            style: TextStyle(
+              color: _selectedTheme.foreground.withValues(alpha: 0.7),
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              ...SceneThemeSpec.customBgSwatches.map((color) {
+                final isSelected = _selectedTheme.bg1 == color;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: GestureDetector(
+                    onTap: () {
+                      final bg2 = color.computeLuminance() > 0.45
+                          ? const Color(0xFFE3E7F2)
+                          : Color.lerp(color, _selectedTheme.accent, 0.24)!;
+                      setState(
+                        () => _selectedTheme = _selectedTheme.copyWith(
+                          name: 'Custom',
+                          bg1: color,
+                          bg2: bg2,
+                        ),
+                      );
+                    },
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isSelected
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.3),
+                          width: isSelected ? 2.5 : 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              ...SceneThemeSpec.customAccentSwatches.map((color) {
+                final isSelected = _selectedTheme.accent == color;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: GestureDetector(
+                    onTap: () => setState(
+                      () => _selectedTheme = _selectedTheme.copyWith(
+                        name: 'Custom',
+                        accent: color,
+                      ),
+                    ),
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isSelected
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.3),
+                          width: isSelected ? 2.5 : 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'FONT STYLE',
+            style: TextStyle(
+              color: _selectedTheme.foreground.withValues(alpha: 0.7),
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _PillSelector(
+            items: SceneThemeSpec.fontOptions,
+            selected: _selectedTheme.fontStyle,
+            onSelect: (font) => setState(
+              () => _selectedTheme = _selectedTheme.copyWith(fontStyle: font),
+            ),
+          ),
+        ],
       ),
     );
   }

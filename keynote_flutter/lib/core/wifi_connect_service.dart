@@ -74,7 +74,7 @@ class RoomWifiConfig {
     final lines = body
         .split('\n')
         .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
+        .where((l) => l.isNotEmpty && !l.startsWith('#sync-theme:'))
         .toList();
 
     String? wifiName;

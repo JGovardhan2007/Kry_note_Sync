@@ -246,12 +246,14 @@ class _DynamicSceneViewState extends State<_DynamicSceneView> {
           delayMs: 80,
           child: Text(
             widget.scene.title,
-            style: TextStyle(
-              color: fgColor,
-              fontSize: 30,
-              fontWeight: FontWeight.w800,
-              height: 1.18,
-              letterSpacing: -0.3,
+            style: (themeSpec?.applyFont ?? _identityStyle)(
+              TextStyle(
+                color: fgColor,
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                height: 1.18,
+                letterSpacing: -0.3,
+              ),
             ),
           ),
         ),
@@ -300,10 +302,12 @@ class _DynamicSceneViewState extends State<_DynamicSceneView> {
                     const SizedBox(height: 12),
                   Text(
                     description,
-                    style: TextStyle(
-                      color: fgColor.withValues(alpha: 0.85),
-                      fontSize: 15,
-                      height: 1.45,
+                    style: (themeSpec?.applyFont ?? _identityStyle)(
+                      TextStyle(
+                        color: fgColor.withValues(alpha: 0.85),
+                        fontSize: 15,
+                        height: 1.45,
+                      ),
                     ),
                   ),
                 ],
@@ -377,6 +381,8 @@ class _DynamicSceneViewState extends State<_DynamicSceneView> {
   }
 }
 
+TextStyle _identityStyle(TextStyle s) => s;
+
 class _WelcomeSceneView extends StatelessWidget {
   const _WelcomeSceneView({required this.scene});
 
@@ -384,11 +390,11 @@ class _WelcomeSceneView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lines = scene.body
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
+    final themeSpec = SceneThemeSpec.tryParseFromSceneBody(scene.body);
+    final fgColor = themeSpec?.foreground ?? Colors.white;
+    final lines = SceneThemeSpec.stripThemeHeader(
+      scene.body,
+    ).split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -398,11 +404,13 @@ class _WelcomeSceneView extends StatelessWidget {
           delayMs: 0,
           child: Text(
             sceneMeta(scene.type).label,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.4,
+            style: (themeSpec?.applyFont ?? _identityStyle)(
+              TextStyle(
+                color: fgColor.withValues(alpha: 0.7),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.4,
+              ),
             ),
           ),
         ),
@@ -411,12 +419,14 @@ class _WelcomeSceneView extends StatelessWidget {
           delayMs: 80,
           child: Text(
             scene.title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 30,
-              fontWeight: FontWeight.w700,
-              height: 1.18,
-              letterSpacing: -0.3,
+            style: (themeSpec?.applyFont ?? _identityStyle)(
+              TextStyle(
+                color: fgColor,
+                fontSize: 30,
+                fontWeight: FontWeight.w700,
+                height: 1.18,
+                letterSpacing: -0.3,
+              ),
             ),
           ),
         ),
