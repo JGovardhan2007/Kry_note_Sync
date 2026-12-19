@@ -86,6 +86,9 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
   late final TextEditingController _stepImageCtrl;
   late final TextEditingController _stepButtonCtrl;
   late final TextEditingController _destMsgCtrl;
+  late final TextEditingController _startPointCtrl;
+  late final TextEditingController _endPointCtrl;
+  bool _generating3dMap = false;
   SceneThemeSpec _selectedTheme = SceneThemeSpec.presets.first;
   final List<(TextEditingController, TextEditingController)> _rows = [];
 
@@ -130,6 +133,8 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _stepInstructionCtrl = TextEditingController();
     _stepImageCtrl = TextEditingController();
     _stepButtonCtrl = TextEditingController();
+    _startPointCtrl = TextEditingController(text: 'Main Entrance');
+    _endPointCtrl = TextEditingController(text: 'Auditorium');
     _loadGuidedStepIntoCtrls(0);
 
     if (existing != null) {
@@ -227,6 +232,8 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _stepImageCtrl.dispose();
     _stepButtonCtrl.dispose();
     _destMsgCtrl.dispose();
+    _startPointCtrl.dispose();
+    _endPointCtrl.dispose();
     for (final pair in _rows) {
       pair.$1.dispose();
       pair.$2.dispose();
@@ -248,6 +255,48 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     }
     if (_rows.isEmpty) {
       _rows.add((TextEditingController(), TextEditingController()));
+    }
+  }
+
+  Future<void> _generate3dBuildingsFromImage() async {
+    if (widget.hostToken == null) return;
+    setState(() => _generating3dMap = true);
+    try {
+      final rawJson = await client.room.generate3dMapFromImage(
+        widget.roomId,
+        widget.hostToken!,
+        _stepImageCtrl.text.trim(),
+        _startPointCtrl.text.trim(),
+        _endPointCtrl.text.trim(),
+      );
+      final decoded = jsonDecode(rawJson) as Map<String, dynamic>;
+      final rawBlds = (decoded['buildings'] as List<dynamic>?) ?? const [];
+      final rawRoute = (decoded['route'] as List<dynamic>?) ?? const [];
+      final buildings = rawBlds
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      final route = rawRoute
+          .whereType<Map>()
+          .map((e) => PathPoint.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      if (mounted) {
+        setState(() {
+          final cur = _guidedSteps[_activeGuidedStepIdx];
+          _guidedSteps[_activeGuidedStepIdx] = cur.copyWith(
+            buildings: buildings,
+            points: route.isNotEmpty ? route : cur.points,
+          );
+          _generating3dMap = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _generating3dMap = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('3D generation failed: $e')),
+        );
+      }
     }
   }
 
@@ -1033,6 +1082,58 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
           hint: 'https://... (leave blank if uploaded above)',
           onChanged: (_) => setState(() {}),
         ),
+        if (widget.hostToken != null) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _GlassInput(
+                  label: 'START POINT',
+                  controller: _startPointCtrl,
+                  hint: 'Main Gate',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _GlassInput(
+                  label: 'END POINT',
+                  controller: _endPointCtrl,
+                  hint: 'Auditorium',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: _generating3dMap ? null : _generate3dBuildingsFromImage,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF7B61FF),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: _generating3dMap
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.view_in_ar_rounded, size: 18),
+            label: Text(
+              _generating3dMap
+                  ? 'Extruding 3D Buildings...'
+                  : activeStep.buildings.isNotEmpty
+                  ? '3D Ready (${activeStep.buildings.length} buildings) • Rebuild'
+                  : 'Generate 3D Buildings & Arrows (AI)',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         Text(
           'TAP ON MAP TO DRAW PATH (${activeStep.points.length} points)',

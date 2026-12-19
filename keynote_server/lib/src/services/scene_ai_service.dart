@@ -259,4 +259,131 @@ Never include markdown fences. Keep HTML self-contained, responsive, dark-themed
       }),
     );
   }
+
+  /// Uses Gemini Vision (`gemini-2.5-flash`) to extract shaded buildings/rooms
+  /// and a walkable route from an uploaded campus top-view or floor plan image.
+  static Future<String> extract3dMapFromImage({
+    required String imageBase64,
+    required String startLabel,
+    required String endLabel,
+    required String? apiKey,
+  }) async {
+    var mimeType = 'image/jpeg';
+    var cleanData = imageBase64.trim();
+    if (cleanData.startsWith('data:')) {
+      final semi = cleanData.indexOf(';');
+      final comma = cleanData.indexOf(',');
+      if (semi > 5) mimeType = cleanData.substring(5, semi);
+      if (comma > 0) cleanData = cleanData.substring(comma + 1);
+    }
+
+    if (apiKey != null && apiKey.isNotEmpty && cleanData.isNotEmpty) {
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 10);
+      try {
+        final uri = Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${Uri.encodeQueryComponent(apiKey)}',
+        );
+        final req = await client.postUrl(uri);
+        req.headers.contentType = ContentType.json;
+        req.write(
+          jsonEncode({
+            'contents': [
+              {
+                'role': 'user',
+                'parts': [
+                  {
+                    'inlineData': {'mimeType': mimeType, 'data': cleanData},
+                  },
+                  {
+                    'text':
+                        '''
+Analyze this campus map or building floor plan image.
+1. Identify all major shaded buildings (if top-view map) or rooms/halls/stairwells (if floor plan). Return up to 14 key structures with normalized center (x, y in 0..1), width w (0.04..0.35), height h (0.04..0.35), 3D extrusion height (0.5..2.0), and a hex color (#7B61FF for target, #38BDF8 for start/entrance, #475569 or #6366F1 for other buildings/rooms).
+2. Trace a realistic walkable path of 3-8 normalized points (x, y in 0..1) from "$startLabel" to "$endLabel" following visible roads or corridors.
+Return ONLY valid JSON:
+{
+  "buildings": [
+    { "label": "Name", "x": 0.5, "y": 0.5, "w": 0.1, "h": 0.08, "height": 1.1, "color": "#6366F1" }
+  ],
+  "route": [
+    { "x": 0.2, "y": 0.8 },
+    { "x": 0.6, "y": 0.4 }
+  ]
+}''',
+                  },
+                ],
+              },
+            ],
+            'generationConfig': {
+              'responseMimeType': 'application/json',
+              'temperature': 0.2,
+            },
+          }),
+        );
+        final res = await req.close().timeout(const Duration(seconds: 20));
+        final raw = await utf8.decodeStream(res);
+        if (res.statusCode >= 200 && res.statusCode < 300) {
+          final envelope = jsonDecode(raw) as Map<String, dynamic>;
+          final candidates = envelope['candidates'] as List<dynamic>?;
+          final text = candidates?.first['content']?['parts']?.first['text']
+              ?.toString()
+              .trim();
+          if (text != null && text.isNotEmpty) {
+            final cleaned = text
+                .replaceAll(RegExp(r'^```json\s*'), '')
+                .replaceAll(RegExp(r'^```\s*'), '')
+                .replaceAll(RegExp(r'\s*```$'), '')
+                .trim();
+            final parsed = jsonDecode(cleaned) as Map<String, dynamic>;
+            if (parsed['buildings'] is List && parsed['route'] is List) {
+              return jsonEncode(parsed);
+            }
+          }
+        }
+      } catch (_) {
+        // Fall through to deterministic 3D fallback below.
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    return jsonEncode({
+      'buildings': [
+        {
+          'label': startLabel.isEmpty ? 'Start' : startLabel,
+          'x': 0.22,
+          'y': 0.78,
+          'w': 0.10,
+          'h': 0.08,
+          'height': 0.9,
+          'color': '#38BDF8',
+        },
+        {
+          'label': 'Central Block',
+          'x': 0.48,
+          'y': 0.50,
+          'w': 0.16,
+          'h': 0.12,
+          'height': 1.5,
+          'color': '#6366F1',
+        },
+        {
+          'label': endLabel.isEmpty ? 'Destination' : endLabel,
+          'x': 0.76,
+          'y': 0.26,
+          'w': 0.12,
+          'h': 0.10,
+          'height': 1.3,
+          'color': '#4ADE80',
+        },
+      ],
+      'route': [
+        {'x': 0.22, 'y': 0.78},
+        {'x': 0.42, 'y': 0.62},
+        {'x': 0.60, 'y': 0.42},
+        {'x': 0.76, 'y': 0.26},
+      ],
+    });
+  }
 }

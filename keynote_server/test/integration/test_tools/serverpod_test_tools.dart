@@ -1412,6 +1412,47 @@ class _RoomEndpoint {
     });
   }
 
+  _ida.Future<String> generate3dMapFromImage(
+    _ist.TestSessionBuilder sessionBuilder,
+    int roomId,
+    String hostToken,
+    String imageBase64,
+    String startLabel,
+    String endLabel,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'generate3dMapFromImage',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'generate3dMapFromImage',
+          parameters: _ist.testObjectToJson({
+            'roomId': roomId,
+            'hostToken': hostToken,
+            'imageBase64': imageBase64,
+            'startLabel': startLabel,
+            'endLabel': endLabel,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<void> startRoom(
     _ist.TestSessionBuilder sessionBuilder,
     int roomId,

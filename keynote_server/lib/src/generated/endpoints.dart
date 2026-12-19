@@ -943,6 +943,49 @@ class Endpoints extends _is.EndpointDispatch {
                     params['prompt'],
                   ),
         ),
+        'generate3dMapFromImage': _is.MethodConnector(
+          name: 'generate3dMapFromImage',
+          params: {
+            'roomId': _is.ParameterDescription(
+              name: 'roomId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'imageBase64': _is.ParameterDescription(
+              name: 'imageBase64',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'startLabel': _is.ParameterDescription(
+              name: 'startLabel',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'endLabel': _is.ParameterDescription(
+              name: 'endLabel',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['room'] as _io7erjyw.RoomEndpoint)
+                  .generate3dMapFromImage(
+                    session,
+                    params['roomId'],
+                    params['hostToken'],
+                    params['imageBase64'],
+                    params['startLabel'],
+                    params['endLabel'],
+                  ),
+        ),
         'startRoom': _is.MethodConnector(
           name: 'startRoom',
           params: {

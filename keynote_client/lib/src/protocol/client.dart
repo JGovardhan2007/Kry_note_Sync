@@ -679,6 +679,26 @@ class EndpointRoom extends _isc.EndpointRef {
     },
   );
 
+  /// Extracts 3D extruded buildings/rooms and a walkable route from an uploaded
+  /// map/floor-plan image using Gemini Vision.
+  _ida.Future<String> generate3dMapFromImage(
+    int roomId,
+    String hostToken,
+    String imageBase64,
+    String startLabel,
+    String endLabel,
+  ) => caller.callServerEndpoint<String>(
+    'room',
+    'generate3dMapFromImage',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'imageBase64': imageBase64,
+      'startLabel': startLabel,
+      'endLabel': endLabel,
+    },
+  );
+
   /// Transitions the room from `waiting` to `live` and activates [sceneId]
   /// (or the first scene if omitted).
   _ida.Future<void> startRoom(

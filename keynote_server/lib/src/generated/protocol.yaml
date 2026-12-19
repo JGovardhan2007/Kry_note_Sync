@@ -36,6 +36,7 @@ room:
   - reorderScenes:
   - getParticipants:
   - generateSceneWithAi:
+  - generate3dMapFromImage:
   - startRoom:
   - switchScene:
   - pushUrgentAlert:

@@ -8,7 +8,9 @@ import 'package:keynote_client/keynote_client.dart';
 import '../core/sync_theme.dart';
 import '../core/wayfinding/gps_tracker.dart';
 import '../core/wayfinding/guided_wayfinding.dart';
+import '../core/wayfinding/three_d_map_html.dart';
 import '../core/wayfinding/venue_graph.dart';
+import 'scene_embed.dart';
 import '../core/wayfinding/wayfinding_planner.dart';
 
 /// Renders either a `data:image/...;base64,...` uploaded image or a network URL.
@@ -1379,127 +1381,144 @@ class _Guided3DWayfindingViewState extends State<_Guided3DWayfindingView>
           duration: const Duration(milliseconds: 350),
           child: KeyedSubtree(
             key: ValueKey('guided_step_$_stepIdx'),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                height: 240,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0A0E18),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.14),
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Stack(
-                  children: [
-                    GestureDetector(
-                      onPanUpdate: _is3dMode
-                          ? (d) {
-                              setState(() {
-                                _yawZ = (_yawZ + d.delta.dx * 0.006).clamp(
-                                  -0.9,
-                                  0.9,
-                                );
-                                _tiltX = (_tiltX - d.delta.dy * 0.005).clamp(
-                                  0.0,
-                                  0.95,
-                                );
-                              });
-                            }
-                          : null,
-                      child: InteractiveViewer(
-                        minScale: 0.85,
-                        maxScale: 3.5,
-                        child: Center(
-                          child: AnimatedBuilder(
-                            animation: _pulseCtrl,
-                            builder: (context, _) {
-                              final matrix = Matrix4.identity()
-                                ..setEntry(3, 2, 0.0012);
-                              if (_is3dMode) {
-                                matrix
-                                  ..rotateX(_tiltX)
-                                  ..rotateZ(_yawZ);
-                              }
-                              return Transform(
-                                alignment: Alignment.center,
-                                transform: matrix,
-                                child: Container(
-                                  width: 280,
-                                  height: 200,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    color: const Color(0xFF131A2C),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(
-                                          0xFF5EEAD4,
-                                        ).withValues(alpha: 0.18),
-                                        blurRadius: 24,
-                                        offset: const Offset(0, 12),
-                                      ),
-                                    ],
-                                    border: Border.all(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.18,
-                                      ),
-                                    ),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        if (step.imageUrl.trim().isNotEmpty)
-                                          buildWayfindingMapImage(
-                                            step.imageUrl,
+            child: step.buildings.isNotEmpty && _is3dMode
+                ? SandboxedSceneEmbed(
+                    html: buildThreeDMapHtml(
+                      imageUrl: step.imageUrl,
+                      buildings: step.buildings,
+                      route: step.points,
+                    ),
+                    height: 300,
+                  )
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      height: 240,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0A0E18),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Stack(
+                        children: [
+                          GestureDetector(
+                            onPanUpdate: _is3dMode
+                                ? (d) {
+                                    setState(() {
+                                      _yawZ = (_yawZ + d.delta.dx * 0.006)
+                                          .clamp(
+                                            -0.9,
+                                            0.9,
+                                          );
+                                      _tiltX = (_tiltX - d.delta.dy * 0.005)
+                                          .clamp(
+                                            0.0,
+                                            0.95,
+                                          );
+                                    });
+                                  }
+                                : null,
+                            child: InteractiveViewer(
+                              minScale: 0.85,
+                              maxScale: 3.5,
+                              child: Center(
+                                child: AnimatedBuilder(
+                                  animation: _pulseCtrl,
+                                  builder: (context, _) {
+                                    final matrix = Matrix4.identity()
+                                      ..setEntry(3, 2, 0.0012);
+                                    if (_is3dMode) {
+                                      matrix
+                                        ..rotateX(_tiltX)
+                                        ..rotateZ(_yawZ);
+                                    }
+                                    return Transform(
+                                      alignment: Alignment.center,
+                                      transform: matrix,
+                                      child: Container(
+                                        width: 280,
+                                        height: 200,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
                                           ),
-                                        CustomPaint(
-                                          painter: _GuidedPathPainter(
-                                            points: step.points,
-                                            progress: _pulseCtrl.value,
-                                            showGrid: step.imageUrl
-                                                .trim()
-                                                .isEmpty,
+                                          color: const Color(0xFF131A2C),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: const Color(
+                                                0xFF5EEAD4,
+                                              ).withValues(alpha: 0.18),
+                                              blurRadius: 24,
+                                              offset: const Offset(0, 12),
+                                            ),
+                                          ],
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.18,
+                                            ),
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                  ),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              if (step.imageUrl
+                                                  .trim()
+                                                  .isNotEmpty)
+                                                buildWayfindingMapImage(
+                                                  step.imageUrl,
+                                                ),
+                                              CustomPaint(
+                                                painter: _GuidedPathPainter(
+                                                  points: step.points,
+                                                  progress: _pulseCtrl.value,
+                                                  showGrid: step.imageUrl
+                                                      .trim()
+                                                      .isEmpty,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                              );
-                            },
+                              ),
+                            ),
                           ),
-                        ),
+                          Positioned(
+                            left: 12,
+                            bottom: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                _is3dMode
+                                    ? 'Drag to tilt/rotate 3D • Pinch to zoom'
+                                    : 'Pinch to zoom',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    Positioned(
-                      left: 12,
-                      bottom: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          _is3dMode
-                              ? 'Drag to tilt/rotate 3D • Pinch to zoom'
-                              : 'Pinch to zoom',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
         ),
         const SizedBox(height: 12),

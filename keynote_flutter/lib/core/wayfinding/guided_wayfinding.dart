@@ -23,6 +23,7 @@ class GuidedWayfindingStep {
     required this.buttonLabel,
     this.imageUrl = '',
     this.points = const [],
+    this.buildings = const [],
   });
 
   final String title;
@@ -30,6 +31,7 @@ class GuidedWayfindingStep {
   final String buttonLabel;
   final String imageUrl;
   final List<PathPoint> points;
+  final List<Map<String, dynamic>> buildings;
 
   GuidedWayfindingStep copyWith({
     String? title,
@@ -37,6 +39,7 @@ class GuidedWayfindingStep {
     String? buttonLabel,
     String? imageUrl,
     List<PathPoint>? points,
+    List<Map<String, dynamic>>? buildings,
   }) {
     return GuidedWayfindingStep(
       title: title ?? this.title,
@@ -44,6 +47,7 @@ class GuidedWayfindingStep {
       buttonLabel: buttonLabel ?? this.buttonLabel,
       imageUrl: imageUrl ?? this.imageUrl,
       points: points ?? this.points,
+      buildings: buildings ?? this.buildings,
     );
   }
 
@@ -53,10 +57,12 @@ class GuidedWayfindingStep {
     'buttonLabel': buttonLabel,
     'imageUrl': imageUrl,
     'points': points.map((p) => p.toJson()).toList(),
+    if (buildings.isNotEmpty) 'buildings': buildings,
   };
 
   factory GuidedWayfindingStep.fromJson(Map<String, dynamic> map) {
     final rawPts = (map['points'] as List<dynamic>?) ?? const [];
+    final rawBlds = (map['buildings'] as List<dynamic>?) ?? const [];
     return GuidedWayfindingStep(
       title: (map['title'] ?? 'Navigation Step').toString(),
       instruction: (map['instruction'] ?? '').toString(),
@@ -65,6 +71,10 @@ class GuidedWayfindingStep {
       points: rawPts
           .whereType<Map>()
           .map((e) => PathPoint.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      buildings: rawBlds
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
           .toList(),
     );
   }

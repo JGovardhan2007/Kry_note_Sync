@@ -595,6 +595,26 @@ class RoomEndpoint extends Endpoint {
     return saved;
   }
 
+  /// Extracts 3D extruded buildings/rooms and a walkable route from an uploaded
+  /// map/floor-plan image using Gemini Vision.
+  Future<String> generate3dMapFromImage(
+    Session session,
+    int roomId,
+    String hostToken,
+    String imageBase64,
+    String startLabel,
+    String endLabel,
+  ) async {
+    await _requireHost(session, roomId, hostToken);
+    final apiKey = session.passwords['geminiApiKey'];
+    return await SceneAiService.extract3dMapFromImage(
+      imageBase64: imageBase64,
+      startLabel: startLabel.trim(),
+      endLabel: endLabel.trim(),
+      apiKey: apiKey,
+    );
+  }
+
   /// Transitions the room from `waiting` to `live` and activates [sceneId]
   /// (or the first scene if omitted).
   Future<void> startRoom(
