@@ -9,6 +9,7 @@ import 'package:record/record.dart';
 import '../client.dart';
 import '../core/sync_theme.dart';
 import '../providers/room_stream_provider.dart';
+import 'permission_dialog.dart';
 
 /// Builds a standard 44-byte RIFF/WAVE header for 16-bit mono PCM at [sampleRate].
 Uint8List buildWavFromPcm16(
@@ -84,6 +85,7 @@ class _AttendeeMicViewState extends State<AttendeeMicView> {
 
   bool _isBusy = false;
   bool _isRecording = false;
+  bool _micExplained = false;
   bool _lowLatencyStreamMode = false;
   int _elapsedSeconds = 0;
   String? _statusMessage;
@@ -122,6 +124,19 @@ class _AttendeeMicViewState extends State<AttendeeMicView> {
   }
 
   Future<void> _startRecording() async {
+    if (!_micExplained) {
+      final approved = await showPermissionApprovalDialog(
+        context,
+        icon: Icons.mic_rounded,
+        title: 'Allow Microphone Access?',
+        reason:
+            'Sync needs your microphone only while you have the floor so your voice plays through the room speaker.',
+        allowLabel: 'Allow Mic',
+      );
+      if (!approved || !mounted) return;
+      _micExplained = true;
+    }
+
     try {
       final hasPermission = await _recorder.hasPermission();
       if (!hasPermission) {
@@ -224,71 +239,112 @@ class _AttendeeMicViewState extends State<AttendeeMicView> {
         mainAxisSize: MainAxisSize.min,
         children: [
           const SyncStatusPill(
-            label: 'ON AIR — YOUR TURN',
+            label: 'ON AIR',
             showDot: true,
-            dotColor: Colors.white,
+            dotColor: Color(0xFFFB7185),
           ),
-          const SizedBox(height: 36),
-          GestureDetector(
-            onTap: _isBusy ? null : _toggleRecording,
-            child: Container(
-              width: 124,
-              height: 124,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.white.withValues(
-                      alpha: _isRecording ? 0.45 : 0.18,
-                    ),
-                    blurRadius: _isRecording ? 32 : 16,
-                    spreadRadius: _isRecording ? 8 : 2,
-                  ),
-                ],
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    _isRecording ? Icons.stop_rounded : Icons.mic_rounded,
-                    size: 36,
-                    color: Colors.black,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _isRecording ? 'STOP' : 'SPEAK',
-                    style: const TextStyle(
-                      color: Colors.black,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.0,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           Text(
-            _formatElapsed(_elapsedSeconds),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 38,
+            'YOUR MIC IS LIVE',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 1.5,
             ),
           ),
           const SizedBox(height: 6),
+          const Text(
+            "You're speaking\nto the room.",
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              height: 1.15,
+              letterSpacing: -0.6,
+            ),
+          ),
+          const SizedBox(height: 14),
           Text(
-            _statusMessage ?? 'Tap mic to speak to the room',
+            _formatElapsed(_elapsedSeconds),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.85),
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 2.0,
+            ),
+          ),
+          const SizedBox(height: 24),
+          GestureDetector(
+            onTap: _isBusy ? null : _toggleRecording,
+            child: Container(
+              width: 176,
+              height: 176,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.14),
+                ),
+              ),
+              padding: const EdgeInsets.all(16),
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.2),
+                  ),
+                ),
+                padding: const EdgeInsets.all(16),
+                child: Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.white.withValues(
+                          alpha: _isRecording ? 0.45 : 0.18,
+                        ),
+                        blurRadius: _isRecording ? 28 : 14,
+                        spreadRadius: _isRecording ? 6 : 2,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _isRecording ? Icons.stop_rounded : Icons.mic_rounded,
+                        size: 32,
+                        color: Colors.black,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _isRecording ? 'SEND' : 'SPEAK',
+                        style: const TextStyle(
+                          color: Colors.black,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            _statusMessage ??
+                'Audio is streaming straight to the room speaker.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.78),
               fontSize: 13,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           SwitchListTile.adaptive(
             dense: true,
             title: Text(
@@ -303,7 +359,7 @@ class _AttendeeMicViewState extends State<AttendeeMicView> {
                 ? null
                 : (v) => setState(() => _lowLatencyStreamMode = v),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -312,35 +368,36 @@ class _AttendeeMicViewState extends State<AttendeeMicView> {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
                     side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.3),
+                      color: Colors.white.withValues(alpha: 0.35),
                     ),
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 15),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  child: const Text('Cancel'),
+                  child: const Text('Leave the Mic'),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: FilledButton(
-                  onPressed: _isBusy || !_isRecording ? null : _stopAndSend,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              if (_isRecording) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _isBusy ? null : _stopAndSend,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Send Question',
+                      style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
-                  child: const Text(
-                    'Send Question',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
@@ -618,148 +675,258 @@ class _HostMicQueueCardState extends State<HostMicQueueCard> {
         .where((r) => r.status == 'pending')
         .toList();
 
-    return SyncGlassCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.mic_rounded,
-                size: 20,
-                color: Color(0xFFC084FC),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Text(
+              'Throw the Mic',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
               ),
-              const SizedBox(width: 8),
-              Text(
-                'Q&A Voice Queue (${widget.micQueue.length})',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
+            ),
+            const Spacer(),
+            SyncStatusPill(
+              label: '${pending.length} waiting',
+              showDot: pending.isNotEmpty,
+              dotColor: Colors.amberAccent,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (approved.isNotEmpty) ...[
+          ...approved.map(
+            (speaker) => Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                gradient: SyncTheme.sceneGradient('alert'),
+                border: Border.all(
+                  color: const Color(0xFFFB7185).withValues(alpha: 0.45),
                 ),
               ),
-              const Spacer(),
-              IconButton(
-                tooltip: _isMuted ? 'Unmute Speaker' : 'Mute Speaker',
-                onPressed: () => setState(() => _isMuted = !_isMuted),
-                icon: Icon(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const SyncStatusPill(
+                        label: 'ON AIR',
+                        showDot: true,
+                        dotColor: Color(0xFFFB7185),
+                      ),
+                      const Spacer(),
+                      if (_lastSpeaker != null)
+                        Text(
+                          'Audio: $_lastSpeaker',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.75),
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    speaker.nickname,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (speaker.topic != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      speaker.topic!,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  GestureDetector(
+                    onTap: () => setState(() => _isMuted = !_isMuted),
+                    child: Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(12),
+                      child: Container(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _isMuted
+                                  ? Icons.volume_off_rounded
+                                  : Icons.mic_rounded,
+                              color: Colors.black,
+                              size: 26,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _isMuted ? 'MUTED' : 'MUTE',
+                              style: const TextStyle(
+                                color: Colors.black,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: widget.isBusy || speaker.id == null
+                          ? null
+                          : () => widget.onEndSpeaker(speaker.id!),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.35),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text('End Turn'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ] else ...[
+          SyncGlassCard(
+            child: Row(
+              children: [
+                Icon(
                   _isMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
                   color: Colors.white,
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _lastSpeaker != null
+                        ? 'Speaker idle • Last burst: $_lastSpeaker'
+                        : 'No active speaker on air. Approve someone below.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _isMuted = !_isMuted),
+                  child: Text(_isMuted ? 'Unmute' : 'Mute'),
+                ),
+              ],
+            ),
           ),
-          if (_lastSpeaker != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Last audio burst played from: $_lastSpeaker',
-              style: const TextStyle(
-                color: Color(0xFF4ADE80),
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+          const SizedBox(height: 20),
+        ],
+        const Text(
+          'Waiting Queue',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        if (pending.isEmpty)
+          SyncGlassCard(
+            child: Text(
+              'No one is waiting in the Q&A queue.',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.65),
+                fontSize: 13,
               ),
             ),
-          ],
-          if (approved.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            ...approved.map(
-              (speaker) => Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF9E0F38).withValues(alpha: 0.35),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFB7185)),
+          )
+        else
+          ...pending.map(
+            (req) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SyncGlassCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
                 ),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.record_voice_over_rounded,
-                      color: Colors.white,
-                    ),
-                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'ON MIC: ${speaker.nickname}',
+                            req.nickname,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
                             ),
                           ),
-                          if (speaker.topic != null)
+                          if (req.topic != null)
                             Text(
-                              speaker.topic!,
+                              req.topic!,
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.78),
+                                color: Colors.white.withValues(alpha: 0.65),
                                 fontSize: 12,
                               ),
                             ),
                         ],
                       ),
                     ),
-                    FilledButton(
-                      onPressed: widget.isBusy || speaker.id == null
+                    TextButton(
+                      onPressed: widget.isBusy || req.id == null
                           ? null
-                          : () => widget.onEndSpeaker(speaker.id!),
+                          : () => widget.onEndSpeaker(req.id!),
+                      child: const Text(
+                        'Dismiss',
+                        style: TextStyle(color: Color(0xFFFB7185)),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    FilledButton(
+                      onPressed: widget.isBusy || req.id == null
+                          ? null
+                          : () => widget.onApproveSpeaker(req.id!),
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: Colors.black,
+                        shape: const StadiumBorder(),
                       ),
-                      child: const Text('Cut Mic'),
+                      child: const Text(
+                        'Approve',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-          ],
-          if (pending.isEmpty && approved.isEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              'No one is in the Q&A queue yet.',
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
-                fontSize: 13,
-              ),
-            ),
-          ] else ...[
-            const SizedBox(height: 8),
-            ...pending.map(
-              (req) => ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  req.nickname,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: req.topic != null
-                    ? Text(
-                        req.topic!,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                        ),
-                      )
-                    : null,
-                trailing: FilledButton(
-                  onPressed: widget.isBusy || req.id == null
-                      ? null
-                      : () => widget.onApproveSpeaker(req.id!),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.black,
-                  ),
-                  child: const Text('Throw Mic'),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+          ),
+      ],
     );
   }
 }

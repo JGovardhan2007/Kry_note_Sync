@@ -13,11 +13,13 @@ class SessionRecapScreen extends ConsumerWidget {
     required this.roomTitle,
     required this.joinCode,
     required this.summary,
+    this.isHost = false,
   });
 
   final String roomTitle;
   final String joinCode;
   final RoomSummary? summary;
+  final bool isHost;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

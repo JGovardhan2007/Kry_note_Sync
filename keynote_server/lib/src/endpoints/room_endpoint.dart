@@ -65,47 +65,21 @@ class RoomEndpoint extends Endpoint {
         transaction: tx,
       );
 
-      final defaultScenes = [
+      final insertedScene = await Scene.db.insertRow(
+        session,
         Scene(
           roomId: createdRoom.id!,
           type: 'welcome',
-          title: 'Welcome & Directions',
-          body:
-              'Welcome to $cleanTitle! Grab a seat and stay tuned — this screen updates automatically.',
+          title: cleanTitle,
+          body: 'Status: Starting shortly',
           sortOrder: 0,
         ),
-        Scene(
-          roomId: createdRoom.id!,
-          type: 'schedule',
-          title: 'Schedule & Wi-Fi',
-          body: 'Wi-Fi: EventGuest\nUp next: Main Session & Live Q&A.',
-          sortOrder: 1,
-        ),
-        Scene(
-          roomId: createdRoom.id!,
-          type: 'poll',
-          title: 'Live Poll',
-          body: 'Get ready to vote! Live poll options will appear here.',
-          sortOrder: 2,
-        ),
-        Scene(
-          roomId: createdRoom.id!,
-          type: 'qa',
-          title: 'Q&A Floor',
-          body: 'Have a question? Tap Request Mic when Q&A opens.',
-          sortOrder: 3,
-        ),
-      ];
-
-      final insertedScenes = await Scene.db.insert(
-        session,
-        defaultScenes,
         transaction: tx,
       );
 
       createdRoom = await Room.db.updateRow(
         session,
-        createdRoom.copyWith(activeSceneId: insertedScenes.first.id),
+        createdRoom.copyWith(activeSceneId: insertedScene.id),
         transaction: tx,
       );
     });

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:keynote_client/keynote_client.dart';
 
+import '../../core/notification_service.dart';
 import '../../core/sync_theme.dart';
 import '../../providers/room_provider.dart';
 import '../../providers/room_stream_provider.dart';
 import '../../widgets/mic_panel.dart';
+import '../../widgets/permission_dialog.dart';
 import '../../widgets/poll_panel.dart';
 import '../../widgets/scene_view.dart';
 import 'session_recap_screen.dart';
@@ -23,11 +25,39 @@ class AttendeeLobbyScreen extends ConsumerStatefulWidget {
 class _AttendeeLobbyScreenState extends ConsumerState<AttendeeLobbyScreen> {
   final _checkInController = TextEditingController();
   bool _checkingIn = false;
+  bool _notificationsEnabled = false;
+  bool _showMicDrawer = false;
 
   @override
   void dispose() {
     _checkInController.dispose();
     super.dispose();
+  }
+
+  Future<void> _enableNotifications() async {
+    final approved = await showPermissionApprovalDialog(
+      context,
+      icon: Icons.notifications_active_rounded,
+      title: 'Enable Room Notifications?',
+      reason:
+          'Get notified immediately when the host pushes urgent alerts, launches a live poll, or throws you the mic.',
+      allowLabel: 'Enable',
+    );
+    if (!approved || !mounted) return;
+
+    final granted = await NotificationService.requestPermission();
+    if (mounted) {
+      setState(() => _notificationsEnabled = granted);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            granted
+                ? 'Room notifications enabled!'
+                : 'In-app alerts are active (browser notifications blocked).',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _submitCheckIn() async {
@@ -55,6 +85,43 @@ class _AttendeeLobbyScreenState extends ConsumerState<AttendeeLobbyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<RoomLiveState>(roomLiveProvider, (prev, next) {
+      if (next.localizedAlert != null &&
+          next.localizedAlert != prev?.localizedAlert) {
+        NotificationService.notify(
+          title: '${widget.room.title} • Alert',
+          body: next.localizedAlert!,
+        );
+      }
+      if (next.activePoll != null &&
+          next.activePoll?.pollId != prev?.activePoll?.pollId) {
+        NotificationService.notify(
+          context: context,
+          title: 'Live Poll',
+          body: next.activePoll!.question,
+        );
+      }
+      final wasMic =
+          prev?.micQueue.any(
+            (r) =>
+                r.status == 'approved' &&
+                r.participantId == widget.room.participantId,
+          ) ??
+          false;
+      final hasMic = next.micQueue.any(
+        (r) =>
+            r.status == 'approved' &&
+            r.participantId == widget.room.participantId,
+      );
+      if (hasMic && !wasMic) {
+        NotificationService.notify(
+          context: context,
+          title: 'You Have the Mic!',
+          body: 'Tap Speak to ask your question through the room speaker.',
+        );
+      }
+    });
+
     final live = ref.watch(roomLiveProvider);
     if (live.roomState == 'ended') {
       return SessionRecapScreen(
@@ -130,6 +197,34 @@ class _AttendeeLobbyScreenState extends ConsumerState<AttendeeLobbyScreen> {
                               label: live.preferredLanguage.toUpperCase(),
                             ),
                           ),
+                          const SizedBox(width: 4),
+                          if (live.roomState == 'live')
+                            IconButton(
+                              tooltip: 'Ask / Request Mic',
+                              onPressed: () {
+                                setState(
+                                  () => _showMicDrawer = !_showMicDrawer,
+                                );
+                              },
+                              icon: Icon(
+                                _showMicDrawer || hasApprovedMic
+                                    ? Icons.mic_rounded
+                                    : Icons.mic_none_rounded,
+                                color: Colors.white.withValues(alpha: 0.9),
+                                size: 20,
+                              ),
+                            ),
+                          IconButton(
+                            tooltip: 'Notifications',
+                            onPressed: _enableNotifications,
+                            icon: Icon(
+                              _notificationsEnabled
+                                  ? Icons.notifications_active_rounded
+                                  : Icons.notifications_none_rounded,
+                              color: Colors.white.withValues(alpha: 0.85),
+                              size: 20,
+                            ),
+                          ),
                           const SizedBox(width: 6),
                           IconButton(
                             tooltip: 'Leave Room',
@@ -198,19 +293,9 @@ class _AttendeeLobbyScreenState extends ConsumerState<AttendeeLobbyScreen> {
                                     if (live.roomState == 'waiting' ||
                                         live.activeScene == null)
                                       _buildWaitingLobby(live)
-                                    else if (live.activeScene!.type == 'poll' &&
-                                        live.activePoll != null)
-                                      AttendeePollView(
-                                        poll: live.activePoll!,
-                                        myVoteIndex: live.myVoteIndex,
-                                        onVote: (optionIndex) => ref
-                                            .read(roomLiveProvider.notifier)
-                                            .submitVote(
-                                              live.activePoll!.pollId,
-                                              optionIndex,
-                                            ),
-                                      )
-                                    else if (live.activeScene!.type == 'qa')
+                                    else if (hasApprovedMic ||
+                                        _showMicDrawer ||
+                                        live.activeScene!.type == 'qa')
                                       AttendeeMicView(
                                         participantId:
                                             widget.room.participantId,
@@ -224,6 +309,18 @@ class _AttendeeLobbyScreenState extends ConsumerState<AttendeeLobbyScreen> {
                                         onSendVoiceBurst: (wavBytes) => ref
                                             .read(roomLiveProvider.notifier)
                                             .sendVoiceBurst(wavBytes),
+                                      )
+                                    else if (live.activeScene!.type == 'poll' &&
+                                        live.activePoll != null)
+                                      AttendeePollView(
+                                        poll: live.activePoll!,
+                                        myVoteIndex: live.myVoteIndex,
+                                        onVote: (optionIndex) => ref
+                                            .read(roomLiveProvider.notifier)
+                                            .submitVote(
+                                              live.activePoll!.pollId,
+                                              optionIndex,
+                                            ),
                                       )
                                     else
                                       SceneView(scene: live.activeScene!),

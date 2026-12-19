@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 import '../../core/acoustic_chime.dart';
 import '../../providers/room_provider.dart';
 import '../../widgets/animated_sync_background.dart';
+import '../../widgets/permission_dialog.dart';
 import '../../widgets/sync_logo.dart';
 
 class LandingScreen extends ConsumerStatefulWidget {
@@ -99,6 +100,16 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
 
   Future<void> _listenForChime() async {
     if (_isListeningChime) return;
+    final approved = await showPermissionApprovalDialog(
+      context,
+      icon: Icons.graphic_eq_rounded,
+      title: 'Allow Microphone Access?',
+      reason:
+          'Sync listens for 1.5 seconds to detect the room chime nearby. Audio stays on your device and is never saved.',
+      allowLabel: 'Allow Mic',
+    );
+    if (!approved || !mounted) return;
+
     final recorder = AudioRecorder();
     final pcm = <int>[];
     StreamSubscription<Uint8List>? sub;

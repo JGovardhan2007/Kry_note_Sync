@@ -187,7 +187,7 @@ class _AttendeePollViewState extends State<AttendeePollView> {
   }
 }
 
-/// Host-facing live poll results card in dark glassmorphic style.
+/// Host-facing live poll results card matching `04_Host_Mobile_Polls`.
 class HostPollCard extends StatelessWidget {
   const HostPollCard({
     super.key,
@@ -204,116 +204,146 @@ class HostPollCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SyncGlassCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.poll_rounded,
-                size: 20,
-                color: Color(0xFF4ADE80),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Live Poll',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const Spacer(),
-              if (poll != null && poll!.isOpen) ...[
-                OutlinedButton(
-                  onPressed: isBusy ? null : () => onClosePoll(poll!.pollId),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: const Text('Close'),
-                ),
-                const SizedBox(width: 8),
-              ],
-              FilledButton.icon(
-                onPressed: isBusy ? null : onLaunchPoll,
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.black,
-                ),
-                icon: const Icon(Icons.add_chart_rounded, size: 17),
-                label: Text(poll == null ? 'Launch Poll' : 'New Poll'),
-              ),
-            ],
-          ),
-          if (poll != null) ...[
-            const SizedBox(height: 14),
-            Text(
-              poll!.question,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${poll!.totalVotes} ${poll!.totalVotes == 1 ? 'vote' : 'votes'} • ${poll!.isOpen ? 'Open' : 'Closed'}',
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Text(
+              'Live Polls',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.65),
-                fontSize: 12,
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
               ),
             ),
-            const SizedBox(height: 12),
-            ...List.generate(poll!.options.length, (i) {
-              final count = i < poll!.counts.length ? poll!.counts[i] : 0;
-              final fraction = poll!.totalVotes > 0
-                  ? count / poll!.totalVotes
-                  : 0.0;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            const Spacer(),
+            FilledButton.icon(
+              onPressed: isBusy ? null : onLaunchPoll,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: Colors.black,
+                shape: const StadiumBorder(),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: const Text(
+                'New',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (poll == null)
+          SyncGlassCard(
+            child: Text(
+              'No poll launched yet. Tap + New to push a live poll to every phone.',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.72),
+                fontSize: 13,
+              ),
+            ),
+          )
+        else
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: SyncTheme.sceneGradient('poll'),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SyncStatusPill(
+                    label: poll!.isOpen
+                        ? 'ACTIVE • ${poll!.totalVotes} votes'
+                        : 'CLOSED • ${poll!.totalVotes} votes',
+                    showDot: poll!.isOpen,
+                    dotColor: const Color(0xFF4ADE80),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  poll!.question,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ...List.generate(poll!.options.length, (i) {
+                  final count = i < poll!.counts.length ? poll!.counts[i] : 0;
+                  final fraction = poll!.totalVotes > 0
+                      ? count / poll!.totalVotes
+                      : 0.0;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Flexible(
-                          child: Text(
-                            poll!.options[i],
-                            style: const TextStyle(color: Colors.white),
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                poll!.options[i],
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '${(fraction * 100).round()}%',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          '$count (${(fraction * 100).round()}%)',
-                          style: const TextStyle(
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: fraction,
+                            minHeight: 6,
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.16,
+                            ),
                             color: Colors.white,
-                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 5),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: fraction,
-                        minHeight: 7,
-                        backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        color: const Color(0xFF4ADE80),
+                  );
+                }),
+                if (poll!.isOpen) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton(
+                      onPressed: isBusy
+                          ? null
+                          : () => onClosePoll(poll!.pollId),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.35),
+                        ),
+                        shape: const StadiumBorder(),
                       ),
+                      child: const Text('Close Poll'),
                     ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ],
-      ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

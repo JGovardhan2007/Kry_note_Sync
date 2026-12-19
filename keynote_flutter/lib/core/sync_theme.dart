@@ -107,8 +107,8 @@ class SyncGlassCard extends StatelessWidget {
   const SyncGlassCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
-    this.borderRadius = 18,
+    this.padding = const EdgeInsets.all(16),
+    this.borderRadius = 14,
     this.borderColor,
     this.backgroundColor,
   });
@@ -124,10 +124,10 @@ class SyncGlassCard extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: backgroundColor ?? Colors.white.withValues(alpha: 0.1),
+        color: backgroundColor ?? Colors.white.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
-          color: borderColor ?? Colors.white.withValues(alpha: 0.16),
+          color: borderColor ?? Colors.white.withValues(alpha: 0.14),
         ),
       ),
       child: child,

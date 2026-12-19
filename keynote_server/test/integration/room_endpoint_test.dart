@@ -111,7 +111,20 @@ void main() {
           created.roomId,
           attendee.sessionToken,
         );
-        expect(scenes.length, 4);
+        expect(scenes.length, 1);
+
+        final secondScene = await endpoints.room.upsertScene(
+          sessionBuilder,
+          created.roomId,
+          created.hostToken!,
+          Scene(
+            roomId: created.roomId,
+            type: 'schedule',
+            title: 'Schedule',
+            body: '2:00 PM — Keynote',
+            sortOrder: 1,
+          ),
+        );
 
         final stream = endpoints.room.watchRoom(
           sessionBuilder,
@@ -133,7 +146,7 @@ void main() {
           sessionBuilder,
           created.roomId,
           created.hostToken!,
-          scenes[1].id!,
+          secondScene.id!,
         );
 
         for (
@@ -148,7 +161,7 @@ void main() {
             (e) =>
                 e.type == 'sceneChanged' &&
                 e.roomState == 'live' &&
-                e.activeScene?.id == scenes[1].id,
+                e.activeScene?.id == secondScene.id,
           ),
           isTrue,
         );

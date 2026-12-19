@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:keynote_client/keynote_client.dart';
@@ -8,15 +10,17 @@ import '../core/sync_theme.dart';
 ({IconData icon, String label}) sceneMeta(String type) {
   switch (type) {
     case 'welcome':
-      return (icon: Icons.waving_hand_rounded, label: 'WELCOME');
+      return (icon: Icons.place_rounded, label: 'ARRIVAL');
     case 'schedule':
-      return (icon: Icons.schedule_rounded, label: 'SCHEDULE & WI-FI');
+      return (icon: Icons.schedule_rounded, label: 'WI-FI & SCHEDULE');
     case 'poll':
       return (icon: Icons.poll_rounded, label: 'LIVE POLL');
     case 'qa':
-      return (icon: Icons.mic_rounded, label: 'Q&A FLOOR');
+      return (icon: Icons.mic_rounded, label: 'Q&A');
     case 'alert':
-      return (icon: Icons.campaign_rounded, label: 'ANNOUNCEMENT');
+      return (icon: Icons.campaign_rounded, label: 'NOTICE');
+    case 'dynamic':
+      return (icon: Icons.widgets_rounded, label: 'INTERACTIVE');
     default:
       return (icon: Icons.layers_rounded, label: type.toUpperCase());
   }
@@ -33,7 +37,132 @@ class SceneView extends StatelessWidget {
     if (scene.type == 'schedule') {
       return _ScheduleSceneView(scene: scene);
     }
+    if (scene.type == 'dynamic') {
+      return _DynamicSceneView(scene: scene);
+    }
     return _WelcomeSceneView(scene: scene);
+  }
+}
+
+class _DynamicSceneView extends StatelessWidget {
+  const _DynamicSceneView({required this.scene});
+
+  final Scene scene;
+
+  @override
+  Widget build(BuildContext context) {
+    String kind = 'mini_app';
+    String url = '';
+    String description = scene.body;
+
+    try {
+      final decoded = jsonDecode(scene.body);
+      if (decoded is Map<String, dynamic>) {
+        kind = (decoded['kind'] ?? 'mini_app').toString();
+        url = (decoded['url'] ?? '').toString();
+        description = (decoded['description'] ?? '').toString();
+      }
+    } catch (_) {
+      // Fallback to raw body text if not JSON.
+    }
+
+    final (icon, badge) = switch (kind) {
+      'model3d' => (Icons.view_in_ar_rounded, '3D FLOOR PLAN / MODEL'),
+      'video' => (Icons.play_circle_fill_rounded, 'VIDEO STREAM'),
+      _ => (Icons.extension_rounded, 'INTERACTIVE MINI-APP'),
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SyncStatusPill(label: badge, showDot: true),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          scene.title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 30,
+            fontWeight: FontWeight.w700,
+            height: 1.18,
+            letterSpacing: -0.3,
+          ),
+        ),
+        const SizedBox(height: 20),
+        SyncGlassCard(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: Colors.white.withValues(alpha: 0.14),
+                    foregroundColor: Colors.white,
+                    child: Icon(icon),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      url.isNotEmpty ? url : 'Interactive Experience',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (description.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  description,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 15,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+              if (url.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: url));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Resource link copied!'),
+                        ),
+                      );
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text(
+                      'Copy / Open Link',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -68,10 +197,10 @@ class _WelcomeSceneView extends StatelessWidget {
           scene.title,
           style: const TextStyle(
             color: Colors.white,
-            fontSize: 32,
-            fontWeight: FontWeight.w800,
-            height: 1.15,
-            letterSpacing: -0.8,
+            fontSize: 30,
+            fontWeight: FontWeight.w700,
+            height: 1.18,
+            letterSpacing: -0.3,
           ),
         ),
         const SizedBox(height: 24),
