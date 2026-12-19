@@ -6,6 +6,7 @@ import 'package:keynote_client/keynote_client.dart';
 
 import '../core/sync_theme.dart';
 import '../core/wayfinding/gps_tracker.dart';
+import '../core/wayfinding/guided_wayfinding.dart';
 import '../core/wayfinding/venue_graph.dart';
 import '../core/wayfinding/wayfinding_planner.dart';
 
@@ -234,6 +235,14 @@ class _WayfindingViewState extends State<WayfindingView> {
 
   @override
   Widget build(BuildContext context) {
+    final guided = GuidedWayfindingPlan.tryParse(widget.scene.body);
+    if (guided != null) {
+      return _Guided3DWayfindingView(
+        plan: guided,
+        title: widget.scene.title,
+      );
+    }
+
     final dest = _route.destination;
     final currentStep =
         _route.steps.isNotEmpty && _stepIndex < _route.steps.length
@@ -1174,4 +1183,444 @@ class _FloorPlanPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _FloorPlanPainter oldDelegate) => true;
+}
+
+class _Guided3DWayfindingView extends StatefulWidget {
+  const _Guided3DWayfindingView({
+    required this.plan,
+    required this.title,
+  });
+
+  final GuidedWayfindingPlan plan;
+  final String title;
+
+  @override
+  State<_Guided3DWayfindingView> createState() =>
+      _Guided3DWayfindingViewState();
+}
+
+class _Guided3DWayfindingViewState extends State<_Guided3DWayfindingView>
+    with SingleTickerProviderStateMixin {
+  int _stepIdx = 0;
+  bool _reachedDestination = false;
+  bool _is3dMode = true;
+  double _tiltX = 0.62;
+  double _yawZ = -0.14;
+  late final AnimationController _pulseCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Guided3DWayfindingView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.plan != widget.plan) {
+      _stepIdx = 0;
+      _reachedDestination = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulseCtrl.dispose();
+    super.dispose();
+  }
+
+  void _nextStep() {
+    if (_stepIdx + 1 < widget.plan.steps.length) {
+      setState(() => _stepIdx++);
+    } else {
+      setState(() => _reachedDestination = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_reachedDestination) {
+      return SyncGlassCard(
+        padding: const EdgeInsets.all(24),
+        borderRadius: 22,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF4ADE80).withValues(alpha: 0.2),
+                border: Border.all(color: const Color(0xFF4ADE80), width: 2),
+              ),
+              child: const Icon(
+                Icons.check_rounded,
+                color: Color(0xFF4ADE80),
+                size: 36,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              widget.plan.destinationMessage,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: () => setState(() {
+                _stepIdx = 0;
+                _reachedDestination = false;
+              }),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.28)),
+                shape: const StadiumBorder(),
+              ),
+              icon: const Icon(Icons.replay_rounded, size: 18),
+              label: const Text('Restart Navigation'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final step = widget.plan.steps[_stepIdx];
+    final total = widget.plan.steps.length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SyncGlassCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          borderRadius: 18,
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'STEP ${_stepIdx + 1} OF $total',
+                      style: const TextStyle(
+                        color: Color(0xFF5EEAD4),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      step.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ChoiceChip(
+                selected: _is3dMode,
+                label: Text(_is3dMode ? '2.5D' : 'Top'),
+                selectedColor: const Color(0xFF5EEAD4),
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                labelStyle: TextStyle(
+                  color: _is3dMode ? Colors.black : Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+                onSelected: (v) => setState(() {
+                  _is3dMode = v;
+                  _tiltX = v ? 0.62 : 0.0;
+                  _yawZ = v ? -0.14 : 0.0;
+                }),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          child: KeyedSubtree(
+            key: ValueKey('guided_step_$_stepIdx'),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                height: 280,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0A0E18),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.14),
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Stack(
+                  children: [
+                    GestureDetector(
+                      onPanUpdate: _is3dMode
+                          ? (d) {
+                              setState(() {
+                                _yawZ = (_yawZ + d.delta.dx * 0.006).clamp(
+                                  -0.9,
+                                  0.9,
+                                );
+                                _tiltX = (_tiltX - d.delta.dy * 0.005).clamp(
+                                  0.0,
+                                  0.95,
+                                );
+                              });
+                            }
+                          : null,
+                      child: InteractiveViewer(
+                        minScale: 0.85,
+                        maxScale: 3.5,
+                        child: Center(
+                          child: AnimatedBuilder(
+                            animation: _pulseCtrl,
+                            builder: (context, _) {
+                              final matrix = Matrix4.identity()
+                                ..setEntry(3, 2, 0.0012);
+                              if (_is3dMode) {
+                                matrix
+                                  ..rotateX(_tiltX)
+                                  ..rotateZ(_yawZ);
+                              }
+                              return Transform(
+                                alignment: Alignment.center,
+                                transform: matrix,
+                                child: Container(
+                                  width: 280,
+                                  height: 210,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    color: const Color(0xFF131A2C),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(
+                                          0xFF5EEAD4,
+                                        ).withValues(alpha: 0.18),
+                                        blurRadius: 24,
+                                        offset: const Offset(0, 12),
+                                      ),
+                                    ],
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.18,
+                                      ),
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        if (step.imageUrl.trim().isNotEmpty)
+                                          Image.network(
+                                            step.imageUrl.trim(),
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, _, _) =>
+                                                const SizedBox.shrink(),
+                                          ),
+                                        CustomPaint(
+                                          painter: _GuidedPathPainter(
+                                            points: step.points,
+                                            progress: _pulseCtrl.value,
+                                            showGrid: step.imageUrl
+                                                .trim()
+                                                .isEmpty,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 12,
+                      bottom: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          _is3dMode
+                              ? 'Drag to tilt/rotate 3D • Pinch to zoom'
+                              : 'Pinch to zoom',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SyncGlassCard(
+          padding: const EdgeInsets.all(16),
+          borderRadius: 18,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                step.instruction.isNotEmpty
+                    ? step.instruction
+                    : 'Follow the highlighted path to continue.',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: _nextStep,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF5EEAD4),
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                label: Text(
+                  step.buttonLabel,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GuidedPathPainter extends CustomPainter {
+  const _GuidedPathPainter({
+    required this.points,
+    required this.progress,
+    required this.showGrid,
+  });
+
+  final List<PathPoint> points;
+  final double progress;
+  final bool showGrid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (showGrid) {
+      final gridPaint = Paint()
+        ..color = Colors.white.withValues(alpha: 0.08)
+        ..strokeWidth = 1;
+      for (var i = 1; i < 6; i++) {
+        final x = size.width * (i / 6);
+        final y = size.height * (i / 6);
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+      }
+    }
+
+    if (points.isEmpty) return;
+
+    final offsets = points
+        .map((p) => Offset(p.x * size.width, p.y * size.height))
+        .toList();
+
+    if (offsets.length >= 2) {
+      final path = Path()..moveTo(offsets.first.dx, offsets.first.dy);
+      for (var i = 1; i < offsets.length; i++) {
+        path.lineTo(offsets[i].dx, offsets[i].dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = const Color(0xFF5EEAD4).withValues(alpha: 0.28)
+          ..strokeWidth = 10
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = const Color(0xFF5EEAD4)
+          ..strokeWidth = 4
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+
+      // Moving beacon along the path.
+      final metrics = path.computeMetrics().toList();
+      if (metrics.isNotEmpty) {
+        final totalLen = metrics.fold<double>(0, (s, m) => s + m.length);
+        var dist = totalLen * progress;
+        for (final m in metrics) {
+          if (dist <= m.length) {
+            final tangent = m.getTangentForOffset(dist);
+            if (tangent != null) {
+              canvas.drawCircle(
+                tangent.position,
+                7,
+                Paint()..color = Colors.white,
+              );
+              canvas.drawCircle(
+                tangent.position,
+                12,
+                Paint()
+                  ..color = const Color(0xFF5EEAD4).withValues(alpha: 0.35),
+              );
+            }
+            break;
+          }
+          dist -= m.length;
+        }
+      }
+    }
+
+    // Start & End markers.
+    canvas.drawCircle(
+      offsets.first,
+      7,
+      Paint()..color = const Color(0xFF38BDF8),
+    );
+    canvas.drawCircle(
+      offsets.last,
+      8,
+      Paint()..color = const Color(0xFF4ADE80),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _GuidedPathPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.points != points;
 }

@@ -5,6 +5,7 @@ import 'package:keynote_client/keynote_client.dart';
 
 import '../client.dart';
 import '../core/scene_theme_spec.dart';
+import '../core/wayfinding/guided_wayfinding.dart';
 import '../core/wayfinding/venue_graph.dart';
 
 /// Custom dark-glass Scene Builder bottom sheet with "Design It Yourself"
@@ -75,6 +76,14 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
   String _dynamicKind = 'custom';
   String _actionType = 'none';
   String _wayfindingDestinationId = 'f3_auditorium';
+  String _wayfindingMode = 'guided'; // 'guided' | 'graph'
+  late List<GuidedWayfindingStep> _guidedSteps;
+  int _activeGuidedStepIdx = 0;
+  late final TextEditingController _stepTitleCtrl;
+  late final TextEditingController _stepInstructionCtrl;
+  late final TextEditingController _stepImageCtrl;
+  late final TextEditingController _stepButtonCtrl;
+  late final TextEditingController _destMsgCtrl;
   SceneThemeSpec _selectedTheme = SceneThemeSpec.presets.first;
   final List<(TextEditingController, TextEditingController)> _rows = [];
 
@@ -102,6 +111,24 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     final defaultVenue = VenueConfig.sampleCampus();
     _venueJsonCtrl = TextEditingController(text: defaultVenue.toPrettyJson());
     _wayfindingDestinationId = defaultVenue.destinationNodeId;
+    final existingGuided = existing != null
+        ? GuidedWayfindingPlan.tryParse(existing.body)
+        : null;
+    if (existing != null &&
+        existing.type == 'wayfinding' &&
+        existingGuided == null) {
+      _wayfindingMode = 'graph';
+    }
+    final initialGuided = existingGuided ?? GuidedWayfindingPlan.sample();
+    _guidedSteps = List<GuidedWayfindingStep>.from(initialGuided.steps);
+    _destMsgCtrl = TextEditingController(
+      text: initialGuided.destinationMessage,
+    );
+    _stepTitleCtrl = TextEditingController();
+    _stepInstructionCtrl = TextEditingController();
+    _stepImageCtrl = TextEditingController();
+    _stepButtonCtrl = TextEditingController();
+    _loadGuidedStepIntoCtrls(0);
 
     if (existing != null) {
       final parsedTheme = SceneThemeSpec.tryParseFromSceneBody(existing.body);
@@ -193,6 +220,11 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _htmlCtrl.dispose();
     _descCtrl.dispose();
     _venueJsonCtrl.dispose();
+    _stepTitleCtrl.dispose();
+    _stepInstructionCtrl.dispose();
+    _stepImageCtrl.dispose();
+    _stepButtonCtrl.dispose();
+    _destMsgCtrl.dispose();
     for (final pair in _rows) {
       pair.$1.dispose();
       pair.$2.dispose();
@@ -243,16 +275,52 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     }
   }
 
+  void _loadGuidedStepIntoCtrls(int idx) {
+    _activeGuidedStepIdx = idx.clamp(0, _guidedSteps.length - 1);
+    final s = _guidedSteps[_activeGuidedStepIdx];
+    _stepTitleCtrl.text = s.title;
+    _stepInstructionCtrl.text = s.instruction;
+    _stepImageCtrl.text = s.imageUrl;
+    _stepButtonCtrl.text = s.buttonLabel;
+  }
+
+  void _commitCurrentGuidedStep() {
+    if (_guidedSteps.isEmpty) return;
+    final cur = _guidedSteps[_activeGuidedStepIdx];
+    _guidedSteps[_activeGuidedStepIdx] = cur.copyWith(
+      title: _stepTitleCtrl.text.trim().isEmpty
+          ? 'Nav ${_activeGuidedStepIdx + 1}'
+          : _stepTitleCtrl.text.trim(),
+      instruction: _stepInstructionCtrl.text.trim(),
+      imageUrl: _stepImageCtrl.text.trim(),
+      buttonLabel: _stepButtonCtrl.text.trim().isEmpty
+          ? 'Reached'
+          : _stepButtonCtrl.text.trim(),
+    );
+  }
+
   void _saveAndClose() {
     late String finalBody;
     if (_selectedType == 'wayfinding') {
-      final parsed =
-          VenueConfig.tryParse(_venueJsonCtrl.text) ??
-          VenueConfig.sampleCampus(destinationNodeId: _wayfindingDestinationId);
-      final updated = parsed.copyWith(
-        destinationNodeId: _wayfindingDestinationId,
-      );
-      finalBody = jsonEncode(updated.toJson());
+      if (_wayfindingMode == 'guided') {
+        _commitCurrentGuidedStep();
+        finalBody = GuidedWayfindingPlan(
+          steps: _guidedSteps,
+          destinationMessage: _destMsgCtrl.text.trim().isEmpty
+              ? 'Reached the destination!'
+              : _destMsgCtrl.text.trim(),
+        ).toPrettyJson();
+      } else {
+        final parsed =
+            VenueConfig.tryParse(_venueJsonCtrl.text) ??
+            VenueConfig.sampleCampus(
+              destinationNodeId: _wayfindingDestinationId,
+            );
+        final updated = parsed.copyWith(
+          destinationNodeId: _wayfindingDestinationId,
+        );
+        finalBody = jsonEncode(updated.toJson());
+      }
     } else if (_selectedType == 'dynamic') {
       final urlText = _urlCtrl.text.trim();
       final htmlText = _htmlCtrl.text.trim();
@@ -490,79 +558,97 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                 _buildThemeAndFontSection(),
                 const SizedBox(height: 16),
                 if (_selectedType == 'wayfinding') ...[
-                  Builder(
-                    builder: (context) {
-                      final parsed =
-                          VenueConfig.tryParse(_venueJsonCtrl.text) ??
-                          VenueConfig.sampleCampus();
-                      final rooms = parsed.roomNodes;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'DESTINATION ROOM',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.55),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: rooms.map((room) {
-                              final selected =
-                                  room.id == _wayfindingDestinationId;
-                              return ChoiceChip(
-                                label: Text(
-                                  'Floor ${room.floor}: ${room.label}',
-                                ),
-                                selected: selected,
-                                onSelected: (_) => setState(
-                                  () => _wayfindingDestinationId = room.id,
-                                ),
-                                selectedColor: const Color(0xFF5EEAD4),
-                                labelStyle: TextStyle(
-                                  color: selected ? Colors.black : Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                                backgroundColor: Colors.white.withValues(
-                                  alpha: 0.08,
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 14),
-                          _GlassInput(
-                            label: 'VENUE GRAPH JSON (DYNAMIC FLOORS & NODES)',
-                            controller: _venueJsonCtrl,
-                            hint:
-                                'Paste venue JSON with outdoorMap, floors, nodes, edges',
-                            maxLines: 6,
-                          ),
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: () {
-                                final sample = VenueConfig.sampleCampus();
-                                setState(() {
-                                  _venueJsonCtrl.text = sample.toPrettyJson();
-                                  _wayfindingDestinationId =
-                                      sample.destinationNodeId;
-                                });
-                              },
-                              icon: const Icon(Icons.restore_rounded, size: 16),
-                              label: const Text('Reset to Sample Campus'),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
+                  _PillSelector(
+                    items: const [
+                      ('guided', 'Draw Path (2.5D)'),
+                      ('graph', 'Graph JSON'),
+                    ],
+                    selected: _wayfindingMode,
+                    onSelect: (v) => setState(() => _wayfindingMode = v),
                   ),
+                  const SizedBox(height: 14),
+                  if (_wayfindingMode == 'guided') ...[
+                    _buildGuidedWayfindingEditor(),
+                  ] else
+                    Builder(
+                      builder: (context) {
+                        final parsed =
+                            VenueConfig.tryParse(_venueJsonCtrl.text) ??
+                            VenueConfig.sampleCampus();
+                        final rooms = parsed.roomNodes;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'DESTINATION ROOM',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: rooms.map((room) {
+                                final selected =
+                                    room.id == _wayfindingDestinationId;
+                                return ChoiceChip(
+                                  label: Text(
+                                    'Floor ${room.floor}: ${room.label}',
+                                  ),
+                                  selected: selected,
+                                  onSelected: (_) => setState(
+                                    () => _wayfindingDestinationId = room.id,
+                                  ),
+                                  selectedColor: const Color(0xFF5EEAD4),
+                                  labelStyle: TextStyle(
+                                    color: selected
+                                        ? Colors.black
+                                        : Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                  backgroundColor: Colors.white.withValues(
+                                    alpha: 0.08,
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 14),
+                            _GlassInput(
+                              label:
+                                  'VENUE GRAPH JSON (DYNAMIC FLOORS & NODES)',
+                              controller: _venueJsonCtrl,
+                              hint:
+                                  'Paste venue JSON with outdoorMap, floors, nodes, edges',
+                              maxLines: 6,
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton.icon(
+                                onPressed: () {
+                                  final sample = VenueConfig.sampleCampus();
+                                  setState(() {
+                                    _venueJsonCtrl.text = sample.toPrettyJson();
+                                    _wayfindingDestinationId =
+                                        sample.destinationNodeId;
+                                  });
+                                },
+                                icon: const Icon(
+                                  Icons.restore_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Reset to Sample Campus'),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
                 ] else if (_selectedType == 'dynamic') ...[
                   _GlassInput(
                     label: 'BADGE LABEL (OPTIONAL)',
@@ -798,6 +884,215 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildGuidedWayfindingEditor() {
+    final activeStep = _guidedSteps[_activeGuidedStepIdx];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ...List.generate(_guidedSteps.length, (i) {
+              final selected = i == _activeGuidedStepIdx;
+              return ChoiceChip(
+                selected: selected,
+                label: Text('Nav ${i + 1}'),
+                selectedColor: const Color(0xFF5EEAD4),
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                labelStyle: TextStyle(
+                  color: selected ? Colors.black : Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+                onSelected: (_) {
+                  setState(() {
+                    _commitCurrentGuidedStep();
+                    _loadGuidedStepIntoCtrls(i);
+                  });
+                },
+              );
+            }),
+            ActionChip(
+              backgroundColor: Colors.white.withValues(alpha: 0.08),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+              label: const Text(
+                '+ Add Step',
+                style: TextStyle(color: Colors.white, fontSize: 12),
+              ),
+              onPressed: () {
+                setState(() {
+                  _commitCurrentGuidedStep();
+                  _guidedSteps.add(
+                    GuidedWayfindingStep(
+                      title: 'Nav ${_guidedSteps.length + 1} • Next Floor',
+                      instruction: 'Follow the path to the next checkpoint.',
+                      buttonLabel: 'Reached',
+                    ),
+                  );
+                  _loadGuidedStepIntoCtrls(_guidedSteps.length - 1);
+                });
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _GlassInput(
+          label: 'STEP TITLE',
+          controller: _stepTitleCtrl,
+          hint: 'e.g. Nav 1 • Campus Top View',
+        ),
+        const SizedBox(height: 10),
+        _GlassInput(
+          label: 'MAP / FLOOR PLAN IMAGE URL (OPTIONAL)',
+          controller: _stepImageCtrl,
+          hint: 'https://... (top view or floor plan PNG/JPG)',
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'TAP ON MAP TO DRAW PATH (${activeStep.points.length} points)',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.6),
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.9,
+          ),
+        ),
+        const SizedBox(height: 6),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            const height = 180.0;
+            return GestureDetector(
+              onTapDown: (details) {
+                final dx = (details.localPosition.dx / width).clamp(0.03, 0.97);
+                final dy = (details.localPosition.dy / height).clamp(
+                  0.03,
+                  0.97,
+                );
+                setState(() {
+                  _commitCurrentGuidedStep();
+                  final updatedPts = [...activeStep.points, PathPoint(dx, dy)];
+                  _guidedSteps[_activeGuidedStepIdx] =
+                      _guidedSteps[_activeGuidedStepIdx].copyWith(
+                        points: updatedPts,
+                      );
+                });
+              },
+              child: Container(
+                height: height,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131A2C),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFF5EEAD4).withValues(alpha: 0.45),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (_stepImageCtrl.text.trim().isNotEmpty)
+                        Image.network(
+                          _stepImageCtrl.text.trim(),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      CustomPaint(
+                        painter: _DrawPathPreviewPainter(
+                          points: activeStep.points,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            TextButton.icon(
+              onPressed: activeStep.points.isEmpty
+                  ? null
+                  : () {
+                      setState(() {
+                        final pts = [...activeStep.points]..removeLast();
+                        _guidedSteps[_activeGuidedStepIdx] = activeStep
+                            .copyWith(points: pts);
+                      });
+                    },
+              icon: const Icon(Icons.undo_rounded, size: 16),
+              label: const Text('Undo Point'),
+            ),
+            TextButton.icon(
+              onPressed: activeStep.points.isEmpty
+                  ? null
+                  : () {
+                      setState(() {
+                        _guidedSteps[_activeGuidedStepIdx] = activeStep
+                            .copyWith(points: const []);
+                      });
+                    },
+              icon: const Icon(Icons.clear_rounded, size: 16),
+              label: const Text('Clear'),
+            ),
+            if (_guidedSteps.length > 1) ...[
+              const Spacer(),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _guidedSteps.removeAt(_activeGuidedStepIdx);
+                    _loadGuidedStepIntoCtrls(
+                      (_activeGuidedStepIdx - 1).clamp(
+                        0,
+                        _guidedSteps.length - 1,
+                      ),
+                    );
+                  });
+                },
+                child: const Text(
+                  'Remove Step',
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
+        _GlassInput(
+          label: 'INSTRUCTION FOR ATTENDEES',
+          controller: _stepInstructionCtrl,
+          hint: 'e.g. Go to the 2nd floor via the lift',
+          maxLines: 2,
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _GlassInput(
+                label: 'BUTTON LABEL',
+                controller: _stepButtonCtrl,
+                hint: 'Reached / Ready',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: _GlassInput(
+                label: 'FINAL MESSAGE',
+                controller: _destMsgCtrl,
+                hint: 'Reached the destination!',
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -1099,4 +1394,57 @@ class _GlassInput extends StatelessWidget {
       ],
     );
   }
+}
+
+class _DrawPathPreviewPainter extends CustomPainter {
+  const _DrawPathPreviewPainter({required this.points});
+
+  final List<PathPoint> points;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.08)
+      ..strokeWidth = 1;
+    for (var i = 1; i < 6; i++) {
+      final x = size.width * (i / 6);
+      final y = size.height * (i / 6);
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    if (points.isEmpty) return;
+    final offsets = points
+        .map((p) => Offset(p.x * size.width, p.y * size.height))
+        .toList();
+
+    if (offsets.length >= 2) {
+      final path = Path()..moveTo(offsets.first.dx, offsets.first.dy);
+      for (var i = 1; i < offsets.length; i++) {
+        path.lineTo(offsets[i].dx, offsets[i].dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = const Color(0xFF5EEAD4)
+          ..strokeWidth = 3.5
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    for (var i = 0; i < offsets.length; i++) {
+      final color = i == 0
+          ? const Color(0xFF38BDF8)
+          : (i == offsets.length - 1
+                ? const Color(0xFF4ADE80)
+                : const Color(0xFF5EEAD4));
+      canvas.drawCircle(offsets[i], 5.5, Paint()..color = color);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DrawPathPreviewPainter oldDelegate) =>
+      oldDelegate.points != points;
 }
