@@ -369,6 +369,7 @@ class RoomSessionNotifier extends AsyncNotifier<RoomJoinResult?> {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
       final joined = await client.room.joinRoom(joinCode, nickname);
+      ref.read(hostDashboardOpenProvider.notifier).state = false;
       await _saveSession(joined);
       return joined;
     });

@@ -62,8 +62,15 @@ class SessionRecapScreen extends ConsumerWidget {
                     ),
                     const SizedBox(width: 12),
                     IconButton(
+                      tooltip: isHost ? 'Back to Dashboard' : 'Back to Home',
                       onPressed: () {
-                        ref.read(roomSessionProvider.notifier).leaveRoom();
+                        if (isHost) {
+                          ref
+                              .read(roomSessionProvider.notifier)
+                              .exitToHostDashboard();
+                        } else {
+                          ref.read(roomSessionProvider.notifier).leaveRoom();
+                        }
                       },
                       icon: const Icon(
                         Icons.close_rounded,

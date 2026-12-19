@@ -39,8 +39,14 @@ class SyncApp extends ConsumerWidget {
     final sessionAsync = ref.watch(roomSessionProvider);
     final room = sessionAsync.valueOrNull;
 
-    Widget home;
-    if (sessionAsync.isLoading && room == null && !sessionAsync.hasError) {
+    final showDashboard = ref.watch(hostDashboardOpenProvider);
+    final isLoading =
+        sessionAsync.isLoading && room == null && !sessionAsync.hasError;
+
+    late final Widget home;
+    late final String routeKey;
+    if (isLoading) {
+      routeKey = 'loading';
       home = const Scaffold(
         backgroundColor: SyncTheme.obsidian,
         body: AnimatedSyncBackground(
@@ -64,13 +70,15 @@ class SyncApp extends ConsumerWidget {
         ),
       );
     } else if (room == null) {
-      final showDashboard = ref.watch(hostDashboardOpenProvider);
+      routeKey = showDashboard ? 'host_dashboard' : 'landing';
       home = showDashboard
           ? const HostDashboardScreen()
           : const LandingScreen();
     } else if (room.role == 'host' && room.hostToken != null) {
+      routeKey = 'host_${room.roomId}';
       home = HostLobbyScreen(room: room);
     } else {
+      routeKey = 'attendee_${room.roomId}';
       home = AttendeeLobbyScreen(room: room);
     }
 
@@ -80,7 +88,27 @@ class SyncApp extends ConsumerWidget {
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
-      home: home,
+      home: PopScope(
+        canPop: !isLoading && room == null && !showDashboard,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (room != null) {
+            if (room.role == 'host' && room.hostToken != null) {
+              ref.read(roomSessionProvider.notifier).exitToHostDashboard();
+            } else {
+              ref.read(roomSessionProvider.notifier).leaveRoom();
+            }
+          } else if (showDashboard) {
+            ref.read(hostDashboardOpenProvider.notifier).state = false;
+          }
+        },
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 280),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          child: KeyedSubtree(key: ValueKey(routeKey), child: home),
+        ),
+      ),
     );
   }
 }
