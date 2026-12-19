@@ -11,6 +11,7 @@ import '../core/scene_theme_spec.dart';
 import '../core/sync_theme.dart';
 import '../core/wifi_connect_service.dart';
 import 'scene_embed.dart';
+import 'wayfinding_view.dart';
 
 /// Returns an icon and label pair for a [Scene.type].
 ({IconData icon, String label}) sceneMeta(String type) {
@@ -27,6 +28,8 @@ import 'scene_embed.dart';
       return (icon: Icons.campaign_rounded, label: 'NOTICE');
     case 'dynamic':
       return (icon: Icons.widgets_rounded, label: 'INTERACTIVE');
+    case 'wayfinding':
+      return (icon: Icons.alt_route_rounded, label: 'WAYFINDING');
     default:
       return (icon: Icons.layers_rounded, label: type.toUpperCase());
   }
@@ -53,6 +56,9 @@ class SceneView extends StatelessWidget {
     }
     if (scene.type == 'dynamic') {
       return _DynamicSceneView(scene: scene);
+    }
+    if (scene.type == 'wayfinding') {
+      return WayfindingView(scene: scene);
     }
     return _WelcomeSceneView(scene: scene);
   }

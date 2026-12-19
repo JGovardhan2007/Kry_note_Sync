@@ -36,6 +36,13 @@ class SyncTheme {
           colors: [crimsonBright, Color(0xFF5C0820), crimsonDeep],
           stops: [0.0, 0.55, 1.0],
         );
+      case 'wayfinding':
+        return const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF041418), Color(0xFF0A3A40), Color(0xFF0D6E6E)],
+          stops: [0.0, 0.52, 1.0],
+        );
       case 'welcome':
       case 'qa':
       default:

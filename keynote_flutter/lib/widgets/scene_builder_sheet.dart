@@ -6,6 +6,7 @@ import 'package:keynote_client/keynote_client.dart';
 import '../client.dart';
 import '../core/scene_theme_spec.dart';
 import '../core/sync_theme.dart';
+import '../core/wayfinding/venue_graph.dart';
 
 /// Custom dark-glass Scene Builder bottom sheet with "Design It Yourself"
 /// and "Make It with AI" modes.
@@ -71,8 +72,10 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
   late final TextEditingController _urlCtrl;
   late final TextEditingController _htmlCtrl;
   late final TextEditingController _descCtrl;
+  late final TextEditingController _venueJsonCtrl;
   String _dynamicKind = 'custom';
   String _actionType = 'none';
+  String _wayfindingDestinationId = 'f3_auditorium';
   SceneThemeSpec _selectedTheme = SceneThemeSpec.presets.first;
   final List<(TextEditingController, TextEditingController)> _rows = [];
 
@@ -97,11 +100,20 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _urlCtrl = TextEditingController();
     _htmlCtrl = TextEditingController();
     _descCtrl = TextEditingController();
+    final defaultVenue = VenueConfig.sampleCampus();
+    _venueJsonCtrl = TextEditingController(text: defaultVenue.toPrettyJson());
+    _wayfindingDestinationId = defaultVenue.destinationNodeId;
 
     if (existing != null) {
       final parsedTheme = SceneThemeSpec.tryParseFromSceneBody(existing.body);
       if (parsedTheme != null) _selectedTheme = parsedTheme;
-      if (_selectedType == 'dynamic') {
+      if (_selectedType == 'wayfinding') {
+        final parsed = VenueConfig.tryParse(existing.body);
+        if (parsed != null) {
+          _venueJsonCtrl.text = parsed.toPrettyJson();
+          _wayfindingDestinationId = parsed.destinationNodeId;
+        }
+      } else if (_selectedType == 'dynamic') {
         try {
           final decoded = jsonDecode(existing.body) as Map<String, dynamic>;
           _dynamicKind = (decoded['kind'] ?? 'custom').toString();
@@ -181,6 +193,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _urlCtrl.dispose();
     _htmlCtrl.dispose();
     _descCtrl.dispose();
+    _venueJsonCtrl.dispose();
     for (final pair in _rows) {
       pair.$1.dispose();
       pair.$2.dispose();
@@ -270,7 +283,15 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
 
   void _saveAndClose() {
     late String finalBody;
-    if (_selectedType == 'dynamic') {
+    if (_selectedType == 'wayfinding') {
+      final parsed =
+          VenueConfig.tryParse(_venueJsonCtrl.text) ??
+          VenueConfig.sampleCampus(destinationNodeId: _wayfindingDestinationId);
+      final updated = parsed.copyWith(
+        destinationNodeId: _wayfindingDestinationId,
+      );
+      finalBody = jsonEncode(updated.toJson());
+    } else if (_selectedType == 'dynamic') {
       final urlText = _urlCtrl.text.trim();
       final htmlText = _htmlCtrl.text.trim();
       final badgeText = _badgeCtrl.text.trim();
@@ -522,10 +543,16 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                     ('welcome', 'Info'),
                     ('schedule', 'Schedule'),
                     ('alert', 'Notice'),
+                    ('wayfinding', 'Wayfinding'),
                     ('dynamic', 'Custom / 3D / HTML'),
                   ],
                   selected: _selectedType,
-                  onSelect: (v) => setState(() => _selectedType = v),
+                  onSelect: (v) => setState(() {
+                    _selectedType = v;
+                    if (v == 'wayfinding' && _titleCtrl.text.trim().isEmpty) {
+                      _titleCtrl.text = 'Venue Directions';
+                    }
+                  }),
                 ),
                 const SizedBox(height: 18),
                 _GlassInput(
@@ -536,7 +563,81 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                 const SizedBox(height: 16),
                 _buildThemeAndFontSection(),
                 const SizedBox(height: 16),
-                if (_selectedType == 'dynamic') ...[
+                if (_selectedType == 'wayfinding') ...[
+                  Builder(
+                    builder: (context) {
+                      final parsed =
+                          VenueConfig.tryParse(_venueJsonCtrl.text) ??
+                          VenueConfig.sampleCampus();
+                      final rooms = parsed.roomNodes;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'DESTINATION ROOM',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.55),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.0,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: rooms.map((room) {
+                              final selected =
+                                  room.id == _wayfindingDestinationId;
+                              return ChoiceChip(
+                                label: Text(
+                                  'Floor ${room.floor}: ${room.label}',
+                                ),
+                                selected: selected,
+                                onSelected: (_) => setState(
+                                  () => _wayfindingDestinationId = room.id,
+                                ),
+                                selectedColor: const Color(0xFF5EEAD4),
+                                labelStyle: TextStyle(
+                                  color: selected ? Colors.black : Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.08,
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 14),
+                          _GlassInput(
+                            label: 'VENUE GRAPH JSON (DYNAMIC FLOORS & NODES)',
+                            controller: _venueJsonCtrl,
+                            hint:
+                                'Paste venue JSON with outdoorMap, floors, nodes, edges',
+                            maxLines: 6,
+                          ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () {
+                                final sample = VenueConfig.sampleCampus();
+                                setState(() {
+                                  _venueJsonCtrl.text = sample.toPrettyJson();
+                                  _wayfindingDestinationId =
+                                      sample.destinationNodeId;
+                                });
+                              },
+                              icon: const Icon(Icons.restore_rounded, size: 16),
+                              label: const Text('Reset to Sample Campus'),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ] else if (_selectedType == 'dynamic') ...[
                   _PillSelector(
                     items: const [
                       ('custom', 'Themed'),
