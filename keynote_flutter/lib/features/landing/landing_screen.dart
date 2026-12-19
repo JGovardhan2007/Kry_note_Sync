@@ -135,13 +135,30 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
         ),
       );
       sub = stream.listen(pcm.addAll);
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
+
+      String? decodedCode;
+      var heardPreamble = false;
+      for (var step = 0; step < 7; step++) {
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+        final snapshot = Uint8List.fromList(pcm);
+        decodedCode = AcousticChime.decodeRoomChime(snapshot);
+        if (decodedCode != null) break;
+        if (!heardPreamble) {
+          heardPreamble = AcousticChime.detectRoomChime(snapshot);
+        }
+      }
+
       await sub.cancel();
       await recorder.stop();
 
-      final detected = AcousticChime.detectRoomChime(Uint8List.fromList(pcm));
       if (mounted) {
-        if (detected) {
+        if (decodedCode != null) {
+          setState(
+            () => _chimeStatus = 'Sound key decoded (#$decodedCode)!',
+          );
+          _joinCodeController.text = decodedCode;
+          await _loadInvitation(decodedCode);
+        } else if (heardPreamble) {
           setState(() => _chimeStatus = 'Chime heard! Enter the 4-digit code.');
           _showConnectSheet();
         } else {

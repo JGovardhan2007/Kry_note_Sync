@@ -43,8 +43,29 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
   }
 
   Future<void> _playRoomChime() async {
-    final wav = AcousticChime.buildRoomChimeWav();
-    await _chimePlayer.play(BytesSource(wav, mimeType: 'audio/wav'));
+    try {
+      await _chimePlayer.stop();
+      final wav = AcousticChime.buildRoomChimeWav(
+        joinCode: widget.room.joinCode,
+      );
+      await _chimePlayer.play(BytesSource(wav, mimeType: 'audio/wav'));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 2),
+            content: Text(
+              'Playing Sound Key for #${widget.room.joinCode}...',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not play chime: $e')),
+        );
+      }
+    }
   }
 
   String _buildJoinUrl() {
@@ -390,10 +411,7 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
       );
     }
 
-    if (live.roomState == 'waiting') {
-      return _buildWaitingRoomView(live);
-    }
-
+    final isDraft = live.roomState == 'waiting';
     final pendingMicCount = live.micQueue
         .where((r) => r.status == 'pending')
         .length;
@@ -406,9 +424,9 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
             constraints: const BoxConstraints(maxWidth: 680),
             child: Column(
               children: [
-                // Top Bar (`03_Host_Live_Scenes`)
+                // Top Bar (`03_Host_Live_Scenes` + Draft mode controls)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 20, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 14, 16, 10),
                   child: Row(
                     children: [
                       IconButton(
@@ -436,21 +454,61 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
                         ),
                       ),
                       SyncStatusPill(
-                        label: 'LIVE • ${live.participantCount}',
+                        label: isDraft
+                            ? 'DRAFT • #${widget.room.joinCode}'
+                            : 'LIVE • ${live.participantCount}',
                         showDot: true,
-                        dotColor: const Color(0xFF4ADE80),
+                        dotColor: isDraft
+                            ? Colors.amberAccent
+                            : const Color(0xFF4ADE80),
                       ),
-                      const SizedBox(width: 8),
-                      TextButton(
-                        onPressed: _isBusy ? null : _confirmEndRoom,
-                        child: const Text(
-                          'End',
-                          style: TextStyle(
-                            color: Color(0xFFFB7185),
-                            fontWeight: FontWeight.w700,
-                          ),
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: 'Room QR & Sound Key',
+                        onPressed: _showQrDialog,
+                        icon: Icon(
+                          Icons.qr_code_2_rounded,
+                          color: Colors.white.withValues(alpha: 0.85),
+                          size: 20,
                         ),
                       ),
+                      if (isDraft)
+                        FilledButton(
+                          onPressed: _isBusy
+                              ? null
+                              : () => _runAction(
+                                  () => ref
+                                      .read(roomLiveProvider.notifier)
+                                      .startRoom(sceneId: live.activeScene?.id),
+                                ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.black,
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                          ),
+                          child: const Text(
+                            'Start Event',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        )
+                      else
+                        TextButton(
+                          onPressed: _isBusy ? null : _confirmEndRoom,
+                          child: const Text(
+                            'End',
+                            style: TextStyle(
+                              color: Color(0xFFFB7185),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -500,199 +558,6 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
                   selectedIndex: _selectedTab,
                   pendingMicCount: pendingMicCount,
                   onSelect: (i) => setState(() => _selectedTab = i),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// `02_Host_Create_And_Waiting`
-  Widget _buildWaitingRoomView(RoomLiveState live) {
-    final joinUrl = _buildJoinUrl();
-
-    return Scaffold(
-      backgroundColor: SyncTheme.obsidian,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Back to Dashboard',
-                      onPressed: () {
-                        ref
-                            .read(roomSessionProvider.notifier)
-                            .exitToHostDashboard();
-                      },
-                      icon: const Icon(
-                        Icons.arrow_back_rounded,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      widget.room.title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    gradient: SyncTheme.sceneGradient('welcome'),
-                  ),
-                  child: Column(
-                    children: [
-                      SyncStatusPill(
-                        label: 'WAITING • ${live.participantCount} here',
-                        showDot: true,
-                        dotColor: Colors.white,
-                      ),
-                      const SizedBox(height: 16),
-                      SelectableText(
-                        widget.room.joinCode,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 44,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 6,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        child: SizedBox.square(
-                          dimension: 170,
-                          child: QrImageView(
-                            data: joinUrl,
-                            version: QrVersions.auto,
-                            backgroundColor: Colors.white,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                Clipboard.setData(
-                                  ClipboardData(text: widget.room.joinCode),
-                                );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Room code copied!'),
-                                  ),
-                                );
-                              },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.35),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: const Icon(Icons.copy_rounded, size: 16),
-                              label: const Text('Copy Code'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {
-                                Clipboard.setData(ClipboardData(text: joinUrl));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Join link copied!'),
-                                  ),
-                                );
-                              },
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.35),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.ios_share_rounded,
-                                size: 16,
-                              ),
-                              label: const Text('Share'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SyncGlassCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 14,
-                  ),
-                  child: Column(
-                    children: [
-                      _InfoRow(label: 'Event Name', value: widget.room.title),
-                      const Divider(color: Colors.white12, height: 20),
-                      _InfoRow(label: 'Host', value: widget.room.nickname),
-                      const Divider(color: Colors.white12, height: 20),
-                      _InfoRow(
-                        label: 'Scenes Ready',
-                        value: '${live.scenes.length} scenes',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: _isBusy
-                      ? null
-                      : () => _runAction(
-                          () => ref
-                              .read(roomLiveProvider.notifier)
-                              .startRoom(sceneId: live.activeScene?.id),
-                        ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: const Text(
-                    'Start Event',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                  ),
                 ),
               ],
             ),
@@ -1216,37 +1081,6 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
           const SizedBox(height: 12),
           LiveCaptionsCard(captions: live.captions),
         ],
-      ],
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.65),
-            fontSize: 13,
-          ),
-        ),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-            fontSize: 14,
-          ),
-        ),
       ],
     );
   }

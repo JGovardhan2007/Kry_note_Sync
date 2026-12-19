@@ -4,28 +4,77 @@ import 'dart:typed_data';
 import '../widgets/mic_panel.dart';
 
 /// Pure-Dart dual-tone acoustic chime synthesizer and Goertzel detector
-/// for quiet-room proximity feedback (with 4-digit code / QR as fallback).
+/// with optional 4-digit room code encoding/decoding.
 class AcousticChime {
   static const int sampleRate = 16000;
   static const double freqA = 1850.0;
   static const double freqB = 2250.0;
   static const double noiseFreq = 1500.0;
 
-  /// Generates a 0.7s dual-tone chime WAV for the host laptop speaker.
-  static Uint8List buildRoomChimeWav() {
-    const durationMs = 700;
-    const totalSamples = (sampleRate * durationMs) ~/ 1000;
-    final pcm = ByteData(totalSamples * 2);
+  static const int _preambleMs = 350;
+  static const int _digitMs = 180;
+  static const int _gapMs = 40;
 
-    for (var i = 0; i < totalSamples; i++) {
+  static double _digitFreq(int digit) => 1650.0 + digit * 130.0;
+
+  /// Generates a dual-tone chime WAV for the host speaker.
+  /// When [joinCode] (4 digits) is provided, appends 4 distinct digit tones
+  /// after the sync preamble so nearby phones can decode the room code.
+  static Uint8List buildRoomChimeWav({String? joinCode}) {
+    final cleanCode =
+        joinCode != null && RegExp(r'^\d{4}$').hasMatch(joinCode.trim())
+        ? joinCode.trim()
+        : null;
+
+    final preambleSamples = (sampleRate * _preambleMs) ~/ 1000;
+    final digitSamples = (sampleRate * _digitMs) ~/ 1000;
+    final gapSamples = (sampleRate * _gapMs) ~/ 1000;
+    final totalSamples = cleanCode == null
+        ? preambleSamples * 2
+        : preambleSamples + 4 * (gapSamples + digitSamples);
+
+    final pcm = ByteData(totalSamples * 2);
+    var offset = 0;
+
+    // 1. Dual-tone preamble (used by detectRoomChime).
+    final pCount = cleanCode == null ? preambleSamples * 2 : preambleSamples;
+    for (var i = 0; i < pCount; i++) {
       final t = i / sampleRate;
-      final env = i < 400
-          ? i / 400.0
-          : (i > totalSamples - 800 ? (totalSamples - i) / 800.0 : 1.0);
+      final env = i < 320
+          ? i / 320.0
+          : (i > pCount - 400 ? (pCount - i) / 400.0 : 1.0);
       final sample =
           0.45 * env * (sin(2 * pi * freqA * t) + sin(2 * pi * freqB * t));
-      final int16 = (sample * 32767).clamp(-32768, 32767).round();
-      pcm.setInt16(i * 2, int16, Endian.little);
+      pcm.setInt16(
+        offset * 2,
+        (sample * 32767).clamp(-32768, 32767).round(),
+        Endian.little,
+      );
+      offset++;
+    }
+
+    // 2. Optional 4-digit encoded tones.
+    if (cleanCode != null) {
+      for (var d = 0; d < 4; d++) {
+        for (var g = 0; g < gapSamples; g++) {
+          pcm.setInt16(offset * 2, 0, Endian.little);
+          offset++;
+        }
+        final freq = _digitFreq(int.parse(cleanCode[d]));
+        for (var i = 0; i < digitSamples; i++) {
+          final t = i / sampleRate;
+          final env = i < 200
+              ? i / 200.0
+              : (i > digitSamples - 200 ? (digitSamples - i) / 200.0 : 1.0);
+          final sample = 0.7 * env * sin(2 * pi * freq * t);
+          pcm.setInt16(
+            offset * 2,
+            (sample * 32767).clamp(-32768, 32767).round(),
+            Endian.little,
+          );
+          offset++;
+        }
+      }
     }
 
     return buildWavFromPcm16(
@@ -35,22 +84,110 @@ class AcousticChime {
     );
   }
 
-  /// Returns `true` if the dual-tone chime energy exceeds the nearby noise floor.
+  /// Returns `true` if any sliding window contains the dual-tone chime above
+  /// the nearby noise floor.
   static bool detectRoomChime(Uint8List pcm16Bytes) {
-    final sampleCount = pcm16Bytes.length ~/ 2;
-    if (sampleCount < 400) return false;
-
-    final data = ByteData.sublistView(pcm16Bytes);
-    final eA = _goertzelMagnitude(data, sampleCount, freqA);
-    final eB = _goertzelMagnitude(data, sampleCount, freqB);
-    final eNoise = _goertzelMagnitude(data, sampleCount, noiseFreq);
-
-    final minSignal = min(eA, eB);
-    return minSignal > 1e6 && minSignal > eNoise * 2.5;
+    return _findPreambleStartSample(pcm16Bytes) != null;
   }
 
-  static double _goertzelMagnitude(
+  /// Attempts to detect the preamble and decode the 4-digit join code from
+  /// [pcm16Bytes]. Returns `null` if no valid 4-digit sequence was decoded.
+  static String? decodeRoomChime(Uint8List pcm16Bytes) {
+    final startSample = _findPreambleStartSample(pcm16Bytes);
+    if (startSample == null) return null;
+
+    final evenLen = pcm16Bytes.length - (pcm16Bytes.length % 2);
+    final totalSamples = evenLen ~/ 2;
+    final data = ByteData.sublistView(pcm16Bytes, 0, evenLen);
+
+    final preambleSamples = (sampleRate * _preambleMs) ~/ 1000;
+    final digitSamples = (sampleRate * _digitMs) ~/ 1000;
+    final gapSamples = (sampleRate * _gapMs) ~/ 1000;
+
+    // Refine true preamble start within +-15ms using a 30ms sliding window.
+    final fineWin = (sampleRate * 30) ~/ 1000;
+    final fineStep = (sampleRate * 10) ~/ 1000;
+    final searchStart = max(0, startSample - (sampleRate * 150) ~/ 1000);
+    final searchLimit = min(
+      totalSamples - fineWin,
+      startSample + (sampleRate * 300) ~/ 1000,
+    );
+    var truePreambleStart = startSample;
+    for (var s = searchStart; s <= searchLimit; s += fineStep) {
+      final eA = _goertzelMagnitudeRange(data, s, fineWin, freqA);
+      final eB = _goertzelMagnitudeRange(data, s, fineWin, freqB);
+      final eN = _goertzelMagnitudeRange(data, s, fineWin, noiseFreq);
+      if (min(eA, eB) > 2e3 && min(eA, eB) > eN * 1.8) {
+        truePreambleStart = s;
+        break;
+      }
+    }
+
+    final preambleEnd = truePreambleStart + preambleSamples;
+    const trim = 160; // skip 10ms fade-in/out edges
+    final evalLen = digitSamples - trim * 2;
+
+    final digits = StringBuffer();
+    for (var d = 0; d < 4; d++) {
+      final winStart =
+          preambleEnd + d * (gapSamples + digitSamples) + gapSamples + trim;
+      if (winStart + evalLen > totalSamples) return null;
+
+      var bestDigit = -1;
+      var bestEnergy = 0.0;
+      var secondBest = 0.0;
+      for (var candidate = 0; candidate <= 9; candidate++) {
+        final e = _goertzelMagnitudeRange(
+          data,
+          winStart,
+          evalLen,
+          _digitFreq(candidate),
+        );
+        if (e > bestEnergy) {
+          secondBest = bestEnergy;
+          bestEnergy = e;
+          bestDigit = candidate;
+        } else if (e > secondBest) {
+          secondBest = e;
+        }
+      }
+      if (bestDigit < 0 || bestEnergy < 1e4 || bestEnergy < secondBest * 1.35) {
+        return null;
+      }
+      digits.write(bestDigit);
+    }
+    return digits.toString();
+  }
+
+  static int? _findPreambleStartSample(Uint8List pcm16Bytes) {
+    final evenLen = pcm16Bytes.length - (pcm16Bytes.length % 2);
+    final totalSamples = evenLen ~/ 2;
+    if (totalSamples < 400) return null;
+
+    final data = ByteData.sublistView(pcm16Bytes, 0, evenLen);
+    final windowSize = min(totalSamples, (sampleRate * 250) ~/ 1000);
+    final step = max(400, windowSize ~/ 2);
+
+    for (var start = 0; start + windowSize <= totalSamples; start += step) {
+      final eA = _goertzelMagnitudeRange(data, start, windowSize, freqA);
+      final eB = _goertzelMagnitudeRange(data, start, windowSize, freqB);
+      final eNoise = _goertzelMagnitudeRange(
+        data,
+        start,
+        windowSize,
+        noiseFreq,
+      );
+      final minSignal = min(eA, eB);
+      if (minSignal > 2e4 && minSignal > eNoise * 2.0) {
+        return start;
+      }
+    }
+    return null;
+  }
+
+  static double _goertzelMagnitudeRange(
     ByteData data,
+    int startSample,
     int sampleCount,
     double targetFreq,
   ) {
@@ -62,7 +199,9 @@ class AcousticChime {
     var q2 = 0.0;
 
     for (var i = 0; i < sampleCount; i++) {
-      final sample = data.getInt16(i * 2, Endian.little).toDouble();
+      final sample = data
+          .getInt16((startSample + i) * 2, Endian.little)
+          .toDouble();
       q0 = coeff * q1 - q2 + sample;
       q2 = q1;
       q1 = q0;

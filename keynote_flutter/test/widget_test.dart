@@ -15,4 +15,17 @@ void main() {
       expect(AcousticChime.detectRoomChime(silence), isFalse);
     },
   );
+
+  test(
+    'AcousticChime encodes and decodes 4-digit join code even with leading silence',
+    () {
+      final wav = AcousticChime.buildRoomChimeWav(joinCode: '4829');
+      final pcmOnly = wav.sublist(44);
+      final padded = Uint8List(8000 + pcmOnly.length + 4000);
+      padded.setRange(8000, 8000 + pcmOnly.length, pcmOnly);
+
+      expect(AcousticChime.detectRoomChime(padded), isTrue);
+      expect(AcousticChime.decodeRoomChime(padded), equals('4829'));
+    },
+  );
 }
