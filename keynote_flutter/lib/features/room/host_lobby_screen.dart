@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/acoustic_chime.dart';
 import '../../core/notification_service.dart';
 import '../../core/sync_theme.dart';
+import '../../core/wifi_connect_service.dart';
 import '../../providers/room_provider.dart';
 import '../../providers/room_stream_provider.dart';
 import '../../widgets/mic_panel.dart';
@@ -71,63 +72,122 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
 
   void _showQrDialog() {
     final joinUrl = _buildJoinUrl();
+    final scenes = ref.read(roomLiveProvider).scenes;
+    RoomWifiConfig? wifiConfig;
+    for (final s in scenes) {
+      if (s.type == 'schedule') {
+        wifiConfig = RoomWifiConfig.parseSceneBody(s.body).wifi;
+        if (wifiConfig != null) break;
+      }
+    }
+
+    var showWifiQr = false;
+
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF14121A),
-        title: Text(
-          'Join Code: ${widget.room.joinCode}',
-          style: const TextStyle(color: Colors.white),
-        ),
-        content: SizedBox(
-          width: 280,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: SizedBox.square(
-                  dimension: 200,
-                  child: QrImageView(
-                    data: joinUrl,
-                    version: QrVersions.auto,
-                    backgroundColor: Colors.white,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final hasWifi = wifiConfig != null;
+          final showingWifi = hasWifi && showWifiQr;
+          final qrData = showingWifi ? wifiConfig.qrPayload : joinUrl;
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF14121A),
+            title: Text(
+              showingWifi
+                  ? 'Room Wi-Fi: ${wifiConfig.ssid}'
+                  : 'Join Code: ${widget.room.joinCode}',
+              style: const TextStyle(color: Colors.white),
+            ),
+            content: SizedBox(
+              width: 280,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (hasWifi) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Text('Join Room'),
+                            selected: !showingWifi,
+                            onSelected: (_) =>
+                                setDialogState(() => showWifiQr = false),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Text('Room Wi-Fi'),
+                            selected: showingWifi,
+                            onSelected: (_) =>
+                                setDialogState(() => showWifiQr = true),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: SizedBox.square(
+                      dimension: 200,
+                      child: QrImageView(
+                        data: qrData,
+                        version: QrVersions.auto,
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 12),
+                  SelectableText(
+                    showingWifi
+                        ? (wifiConfig.password != null &&
+                                wifiConfig.password!.isNotEmpty
+                            ? 'Scan to join ${wifiConfig.ssid}\nPassword: ${wifiConfig.password}'
+                            : 'Scan to join ${wifiConfig.ssid} (Open network)')
+                        : joinUrl,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.72),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              SelectableText(
-                joinUrl,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.72),
-                  fontSize: 12,
-                ),
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () {
+                  final textToCopy = showingWifi
+                      ? (wifiConfig.password ?? wifiConfig.ssid)
+                      : widget.room.joinCode;
+                  Clipboard.setData(ClipboardData(text: textToCopy));
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        showingWifi
+                            ? 'Wi-Fi password copied!'
+                            : 'Room code copied!',
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.copy_rounded, size: 18),
+                label: Text(showingWifi ? 'Copy Pass' : 'Copy Code'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done'),
               ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: widget.room.joinCode));
-              Navigator.pop(context);
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                const SnackBar(content: Text('Room code copied!')),
-              );
-            },
-            icon: const Icon(Icons.copy_rounded, size: 18),
-            label: const Text('Copy Code'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Done'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

@@ -1,10 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:keynote_client/keynote_client.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../core/sync_theme.dart';
+import '../core/wifi_connect_service.dart';
 
 /// Returns an icon and label pair for a [Scene.type].
 ({IconData icon, String label}) sceneMeta(String type) {
@@ -276,39 +277,163 @@ class _WelcomeSceneView extends StatelessWidget {
   }
 }
 
-class _ScheduleSceneView extends StatelessWidget {
+class _ScheduleSceneView extends StatefulWidget {
   const _ScheduleSceneView({required this.scene});
 
   final Scene scene;
 
   @override
+  State<_ScheduleSceneView> createState() => _ScheduleSceneViewState();
+}
+
+class _ScheduleSceneViewState extends State<_ScheduleSceneView> {
+  bool _softHandoffVisible = false;
+
+  void _showWifiConnectDialog(
+    BuildContext context, {
+    required String title,
+    required String ssid,
+    String? password,
+    String? roomCode,
+    bool isHandoff = false,
+  }) {
+    final qrPayload = RoomWifiConfig.buildWifiQrPayload(
+      ssid: ssid,
+      password: password,
+    );
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF121622),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+            fontSize: 19,
+          ),
+        ),
+        content: SizedBox(
+          width: 280,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: SizedBox.square(
+                  dimension: 184,
+                  child: QrImageView(
+                    data: qrPayload,
+                    version: QrVersions.auto,
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                ssid,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                password != null && password.isNotEmpty
+                    ? 'Password: $password'
+                    : 'Open / Guest Network',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.78),
+                  fontSize: 13.5,
+                ),
+              ),
+              if (roomCode != null && roomCode.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Next Room Code: $roomCode',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                isHandoff
+                    ? 'Scan this Wi-Fi QR or copy the password to switch rooms. If your phone asks about "No internet", tap Keep.'
+                    : 'Scan with any phone camera to join instantly with zero typing. Native Android 1-tap connect can be enabled via wifi_iot.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.65),
+                  fontSize: 12,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await WifiConnectService.copyPasswordOrSsid(
+                ssid: ssid,
+                password: password,
+              );
+              if (dialogContext.mounted) {
+                Navigator.pop(dialogContext);
+              }
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      password != null && password.isNotEmpty
+                          ? 'Wi-Fi password copied for $ssid!'
+                          : 'Wi-Fi name copied: $ssid',
+                    ),
+                  ),
+                );
+              }
+            },
+            icon: const Icon(Icons.copy_rounded, size: 16),
+            label: Text(
+              password != null && password.isNotEmpty ? 'Copy Pass' : 'Copy SSID',
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: Colors.black,
+            ),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final lines = scene.body
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
-
-    String? wifiName;
-    String? wifiPass;
-    final scheduleItems = <String>[];
-
-    for (final line in lines) {
-      final lower = line.toLowerCase();
-      if (lower.startsWith('wi-fi:') || lower.startsWith('wifi:')) {
-        wifiName = line.substring(line.indexOf(':') + 1).trim();
-      } else if (lower.startsWith('pass:') || lower.startsWith('password:')) {
-        wifiPass = line.substring(line.indexOf(':') + 1).trim();
-      } else {
-        scheduleItems.add(line);
-      }
-    }
+    final parsed = RoomWifiConfig.parseSceneBody(widget.scene.body);
+    final wifi = parsed.wifi;
+    final scheduleItems = parsed.scheduleLines;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (wifiName != null) ...[
+        if (wifi != null) ...[
           SyncGlassCard(
             padding: const EdgeInsets.all(20),
             child: Column(
@@ -319,65 +444,120 @@ class _ScheduleSceneView extends StatelessWidget {
                     Icon(
                       Icons.wifi_rounded,
                       size: 16,
-                      color: Colors.white.withValues(alpha: 0.75),
+                      color: Colors.white.withValues(alpha: 0.78),
                     ),
                     const SizedBox(width: 6),
                     Text(
                       'EVENT WI-FI',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.75),
+                        color: Colors.white.withValues(alpha: 0.78),
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.0,
                       ),
                     ),
+                    const Spacer(),
+                    if (wifi.hasNextRoomHandoff)
+                      GestureDetector(
+                        onTap: () => setState(
+                          () => _softHandoffVisible = !_softHandoffVisible,
+                        ),
+                        child: Text(
+                          _softHandoffVisible ? 'Hide Handoff' : 'Test Handoff',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.68),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  wifiName,
+                  wifi.ssid,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 12),
-                Row(
+                const SizedBox(height: 6),
+                Text(
+                  wifi.password != null && wifi.password!.isNotEmpty
+                      ? 'Pass: ${wifi.password}'
+                      : 'Open / Guest Network',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.78),
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
                   children: [
-                    Expanded(
-                      child: Text(
-                        wifiPass != null
-                            ? 'Pass: $wifiPass'
-                            : 'Open / Guest Network',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.78),
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
                     FilledButton.icon(
-                      onPressed: () {
-                        Clipboard.setData(
-                          ClipboardData(text: wifiPass ?? wifiName!),
+                      onPressed: () async {
+                        final outcome = await WifiConnectService.requestConnect(
+                          ssid: wifi.ssid,
+                          password: wifi.password,
                         );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Copied to clipboard!')),
-                        );
+                        if (!context.mounted) return;
+                        if (outcome == WifiConnectOutcome.qrFallbackRequired) {
+                          _showWifiConnectDialog(
+                            context,
+                            title: 'Connect to Room Wi-Fi',
+                            ssid: wifi.ssid,
+                            password: wifi.password,
+                          );
+                        }
                       },
                       style: FilledButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: Colors.black,
                         padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        shape: const StadiumBorder(),
+                      ),
+                      icon: const Icon(Icons.qr_code_2_rounded, size: 17),
+                      label: const Text(
+                        'Connect Wi-Fi',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        await WifiConnectService.copyPasswordOrSsid(
+                          ssid: wifi.ssid,
+                          password: wifi.password,
+                        );
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Copied to clipboard!'),
+                            ),
+                          );
+                        }
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.35),
+                        ),
+                        padding: const EdgeInsets.symmetric(
                           horizontal: 14,
-                          vertical: 8,
+                          vertical: 10,
                         ),
                         shape: const StadiumBorder(),
                       ),
                       icon: const Icon(Icons.copy_rounded, size: 15),
                       label: const Text(
                         'Copy',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
@@ -385,10 +565,104 @@ class _ScheduleSceneView extends StatelessWidget {
               ],
             ),
           ),
+          if (wifi.hasNextRoomHandoff && _softHandoffVisible) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: const Color(0xFF141126).withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.swap_horiz_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'SMART ROOM HANDOFF',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Weak signal? Ready to move to ${wifi.nextRoomName ?? 'the next room'}?',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (wifi.nextWifiSsid != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Pre-cached Wi-Fi: ${wifi.nextWifiSsid}'
+                      '${wifi.nextRoomCode != null ? ' • Code ${wifi.nextRoomCode}' : ''}',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.72),
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton(
+                        onPressed: wifi.nextWifiSsid == null
+                            ? null
+                            : () => _showWifiConnectDialog(
+                                  context,
+                                  title:
+                                      'Switch to ${wifi.nextRoomName ?? 'Next Room'}',
+                                  ssid: wifi.nextWifiSsid!,
+                                  password: wifi.nextWifiPassword,
+                                  roomCode: wifi.nextRoomCode,
+                                  isHandoff: true,
+                                ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: Colors.black,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          'Switch to ${wifi.nextRoomName ?? 'Next Room'}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () =>
+                            setState(() => _softHandoffVisible = false),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white70,
+                        ),
+                        child: const Text('Stay Here'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 26),
         ],
         Text(
-          scene.title,
+          widget.scene.title,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 20,
