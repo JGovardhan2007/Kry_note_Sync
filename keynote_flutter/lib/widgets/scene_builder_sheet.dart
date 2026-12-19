@@ -255,8 +255,9 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     try {
       final picked = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        maxWidth: 1200,
-        imageQuality: 78,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 65,
       );
       if (picked == null) return;
       final bytes = await picked.readAsBytes();
@@ -414,13 +415,19 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
       finalBody = parts.join('\n');
     }
 
+    final safeTitle = _titleCtrl.text.trim().isEmpty
+        ? (_selectedType == 'wayfinding'
+              ? 'Venue Directions'
+              : 'Untitled Scene')
+        : _titleCtrl.text.trim();
+
     Navigator.pop(
       context,
       Scene(
         id: widget.existing?.id,
         roomId: widget.roomId,
         type: _selectedType,
-        title: _titleCtrl.text,
+        title: safeTitle,
         body: finalBody,
         sortOrder: widget.existing?.sortOrder ?? widget.nextSortOrder,
       ),
