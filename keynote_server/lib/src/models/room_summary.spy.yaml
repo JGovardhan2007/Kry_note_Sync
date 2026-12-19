@@ -1,0 +1,8 @@
+class: RoomSummary
+fields:
+  roomTitle: String
+  joinCode: String
+  totalParticipants: int
+  polls: List<PollSummary>
+  questionsAnswered: List<MicRequest>
+  endedAt: DateTime

@@ -1,0 +1,8 @@
+class: RoomPreview
+fields:
+  roomId: int
+  joinCode: String
+  title: String
+  state: String
+  hostName: String
+  participantCount: int

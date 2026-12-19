@@ -1,0 +1,12 @@
+class: MicRequest
+table: mic_requests
+fields:
+  roomId: int, relation(parent=rooms, onDelete=Cascade)
+  participantId: int, relation(parent=participants, onDelete=Cascade)
+  nickname: String
+  topic: String?
+  status: String
+  createdAt: DateTime, default=now
+indexes:
+  mic_requests_room_idx:
+    fields: roomId

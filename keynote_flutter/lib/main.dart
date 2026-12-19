@@ -1,63 +1,55 @@
-// Serverpod's Flutter packages still build on package:flutter/material.dart.
-// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'client.dart';
-import 'screens/greetings_screen.dart';
+import 'features/landing/landing_screen.dart';
+import 'features/room/attendee_lobby_screen.dart';
+import 'features/room/host_lobby_screen.dart';
+import 'providers/room_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeClient();
-  runApp(const MyApp());
+  runApp(const ProviderScope(child: SyncApp()));
 }
 
-/// Builds a theme for the given [brightness].
 ThemeData _buildTheme(Brightness brightness) {
-  return ThemeData(
+  final base = ThemeData(
+    useMaterial3: true,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: Colors.blue,
+      seedColor: const Color(0xFF4F46E5),
       brightness: brightness,
     ),
   );
+  return base.copyWith(
+    textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class SyncApp extends ConsumerWidget {
+  const SyncApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final room = ref.watch(roomSessionProvider).valueOrNull;
+
+    Widget home;
+    if (room == null) {
+      home = const LandingScreen();
+    } else if (room.role == 'host' && room.hostToken != null) {
+      home = HostLobbyScreen(room: room);
+    } else {
+      home = AttendeeLobbyScreen(room: room);
+    }
+
     return MaterialApp(
-      title: 'Serverpod Demo',
+      title: 'Sync',
+      debugShowCheckedModeBanner: false,
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
-      home: const MyHomePage(title: 'Serverpod Example'),
-    );
-  }
-}
-
-class MyHomePage extends StatelessWidget {
-  const MyHomePage({super.key, required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: const GreetingsScreen(),
-      // To test authentication in this example app, uncomment the line below
-      // and comment out the line above. This wraps the GreetingsScreen with a
-      // SignInScreen, which automatically shows a sign-in UI when the user is
-      // not authenticated and displays the GreetingsScreen once they sign in.
-      //
-      // body: SignInScreen(
-      //   child: GreetingsScreen(
-      //     onSignOut: () async {
-      //       await client.auth.signOutDevice();
-      //     },
-      //   ),
-      // ),
+      home: home,
     );
   }
 }

@@ -1,0 +1,10 @@
+class: PollSummary
+fields:
+  pollId: int
+  roomId: int
+  question: String
+  options: List<String>
+  counts: List<int>
+  totalVotes: int
+  isOpen: bool
+  myVoteIndex: int?

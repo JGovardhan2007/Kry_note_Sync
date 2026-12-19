@@ -5,3 +5,8 @@
 ### the conflict by removing and recreating the conflicting migration.
 
 20261219074723625
+20261219094948670-phase1-rooms-participants
+20261219100227289-phase2-scenes
+20261219101221127-phase3-polls
+20261219102705327-phase4-mic-queue
+20261219104304926-phase6-experimental

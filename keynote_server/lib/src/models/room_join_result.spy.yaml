@@ -1,0 +1,12 @@
+class: RoomJoinResult
+fields:
+  roomId: int
+  participantId: int?
+  joinCode: String
+  title: String
+  state: String
+  sessionToken: String
+  hostToken: String?
+  role: String
+  nickname: String
+  participantCount: int

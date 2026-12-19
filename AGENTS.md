@@ -48,4 +48,15 @@ If the user asks you to test the app:
 
 The app is launched from `keynote_flutter/lib/driver.dart`, which starts the Flutter driver extension with text entry emulation turned off so the app stays usable by hand. To let the driver type, set `enableTextEntryEmulation: true` there and `hot_restart` the app.
 
-IMPORTANT: After building the first version of the app, update this AGENTS.md file with information about the app we're building. KEEP the info about the MCP server and the checklist. Remove this paragraph.
+## App Overview: Sync
+
+**Sync** is a temporary, host-controlled operating layer for physical rooms (keynotes, hackathons, town halls, lectures) built for the `01 Here, Together` track:
+
+- **Backend (`keynote_server/`):**
+  - Models in `lib/src/models/`: `room.spy.yaml`, `participant.spy.yaml`, `scene.spy.yaml`, `poll.spy.yaml`, `poll_vote.spy.yaml`, `mic_request.spy.yaml`, plus DTOs (`room_join_result.spy.yaml`, `room_event.spy.yaml`, `poll_summary.spy.yaml`, `voice_chunk.spy.yaml`, `room_summary.spy.yaml`, `room_exception.spy.yaml`).
+  - Endpoints in `lib/src/endpoints/`: `RoomEndpoint` (create/join/scenes/alerts/`watchRoom` stream/`endRoom`/`getRoomSummary`), `PollEndpoint` (create/vote/close/tally), `MicEndpoint` (1-to-1 floor-locked voice queue + `watchHostAudio` stream).
+  - Authorization: Host mutations validate `hostToken`; attendee actions validate `sessionToken`.
+- **Frontend (`keynote_flutter/`):**
+  - Riverpod state in `lib/providers/room_provider.dart` and `lib/providers/room_stream_provider.dart`.
+  - Screens in `lib/features/`: `LandingScreen`, `HostLobbyScreen`, `AttendeeLobbyScreen`, `SessionRecapScreen`.
+  - Widgets in `lib/widgets/`: `SceneView`, `AttendeePollView`/`HostPollCard`, `AttendeeMicView`/`HostMicQueueCard`.

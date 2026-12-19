@@ -13,5 +13,33 @@ emailIdp:
   - hasAccount:
 jwtRefresh:
   - refreshAccessToken:
+mic:
+  - requestMic:
+  - cancelMicRequest:
+  - approveSpeaker:
+  - endSpeaker:
+  - sendVoiceBurst:
+  - watchHostAudio:
+poll:
+  - createPoll:
+  - submitVote:
+  - closePoll:
+  - getActivePoll:
+room:
+  - createRoom:
+  - getRoomPreview:
+  - joinRoom:
+  - getRoomState:
+  - getScenes:
+  - upsertScene:
+  - startRoom:
+  - switchScene:
+  - pushUrgentAlert:
+  - setPreferredLanguage:
+  - rotateCheckInToken:
+  - submitCheckIn:
+  - watchRoom:
+  - endRoom:
+  - getRoomSummary:
 greeting:
   - hello:

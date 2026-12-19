@@ -1,0 +1,11 @@
+class: Poll
+table: polls
+fields:
+  roomId: int, relation(parent=rooms, onDelete=Cascade)
+  question: String
+  optionsJson: String
+  isOpen: bool, default=true
+  createdAt: DateTime, default=now
+indexes:
+  polls_room_idx:
+    fields: roomId

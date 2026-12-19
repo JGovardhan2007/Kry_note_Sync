@@ -11,9 +11,18 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'dart:async' as _ida;
+import 'dart:typed_data' as _idt;
 import 'package:http/http.dart' as _i85jenna;
 import 'package:keynote_client/src/protocol/greetings/greeting.dart'
     as _iya9fbql;
+import 'package:keynote_client/src/protocol/mic_request.dart' as _il7m2h6l;
+import 'package:keynote_client/src/protocol/poll_summary.dart' as _i55397vm;
+import 'package:keynote_client/src/protocol/room_event.dart' as _iljzy4y7;
+import 'package:keynote_client/src/protocol/room_join_result.dart' as _ihewmpjf;
+import 'package:keynote_client/src/protocol/room_preview.dart' as _iyn7r0k1;
+import 'package:keynote_client/src/protocol/room_summary.dart' as _ikpy72cc;
+import 'package:keynote_client/src/protocol/scene.dart' as _i6lcwwlq;
+import 'package:keynote_client/src/protocol/voice_chunk.dart' as _iamc7snd;
 import 'package:serverpod_auth_core_client/serverpod_auth_core_client.dart'
     as _iacc;
 import 'package:serverpod_auth_idp_client/serverpod_auth_idp_client.dart'
@@ -352,6 +361,406 @@ class EndpointJwtRefresh extends _iacc.EndpointRefreshJwtTokens {
       );
 }
 
+/// Endpoint for the moderated 1-to-1 "Throw the Mic" voice queue.
+/// {@category Endpoint}
+class EndpointMic extends _isc.EndpointRef {
+  EndpointMic(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'mic';
+
+  /// Requests the floor for an attendee in [roomId].
+  _ida.Future<_il7m2h6l.MicRequest> requestMic(
+    int roomId,
+    String sessionToken,
+    String? topic,
+  ) => caller.callServerEndpoint<_il7m2h6l.MicRequest>(
+    'mic',
+    'requestMic',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+      'topic': topic,
+    },
+  );
+
+  /// Cancels the caller's active mic request in [roomId].
+  _ida.Future<void> cancelMicRequest(
+    int roomId,
+    String sessionToken,
+  ) => caller.callServerEndpoint<void>(
+    'mic',
+    'cancelMicRequest',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+    },
+  );
+
+  /// Approves [micRequestId] as the sole active speaker in [roomId] (host-only).
+  /// Any previously approved speaker is automatically marked `done`.
+  _ida.Future<void> approveSpeaker(
+    int roomId,
+    String hostToken,
+    int micRequestId,
+  ) => caller.callServerEndpoint<void>(
+    'mic',
+    'approveSpeaker',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'micRequestId': micRequestId,
+    },
+  );
+
+  /// Ends [micRequestId]'s turn on the mic (host-only).
+  _ida.Future<void> endSpeaker(
+    int roomId,
+    String hostToken,
+    int micRequestId,
+  ) => caller.callServerEndpoint<void>(
+    'mic',
+    'endSpeaker',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'micRequestId': micRequestId,
+    },
+  );
+
+  /// Sends a push-to-talk audio burst from the currently `approved` attendee
+  /// to the host's laptop audio stream.
+  _ida.Future<void> sendVoiceBurst(
+    int roomId,
+    String sessionToken,
+    _idt.ByteData audioBytes,
+    String mimeType,
+  ) => caller.callServerEndpoint<void>(
+    'mic',
+    'sendVoiceBurst',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+      'audioBytes': audioBytes,
+      'mimeType': mimeType,
+    },
+  );
+
+  /// Streams incoming [VoiceChunk] audio bursts to the host laptop (host-only).
+  _ida.Stream<_iamc7snd.VoiceChunk> watchHostAudio(
+    int roomId,
+    String hostToken,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iamc7snd.VoiceChunk>,
+        _iamc7snd.VoiceChunk
+      >(
+        'mic',
+        'watchHostAudio',
+        {
+          'roomId': roomId,
+          'hostToken': hostToken,
+        },
+        {},
+      );
+}
+
+/// Endpoint for creating live polls, submitting votes, and broadcasting tallies.
+/// {@category Endpoint}
+class EndpointPoll extends _isc.EndpointRef {
+  EndpointPoll(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'poll';
+
+  /// Creates a new open poll in [roomId] (host-only), closes any prior open
+  /// polls, switches the room to the `poll` scene if present, and broadcasts
+  /// `pollUpdated`.
+  _ida.Future<_i55397vm.PollSummary> createPoll(
+    int roomId,
+    String hostToken,
+    String question,
+    List<String> options,
+  ) => caller.callServerEndpoint<_i55397vm.PollSummary>(
+    'poll',
+    'createPoll',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'question': question,
+      'options': options,
+    },
+  );
+
+  /// Submits or updates a single vote for [pollId] by an authorized
+  /// [sessionToken] and broadcasts updated counts.
+  _ida.Future<_i55397vm.PollSummary> submitVote(
+    int pollId,
+    String sessionToken,
+    int optionIndex,
+  ) => caller.callServerEndpoint<_i55397vm.PollSummary>(
+    'poll',
+    'submitVote',
+    {
+      'pollId': pollId,
+      'sessionToken': sessionToken,
+      'optionIndex': optionIndex,
+    },
+  );
+
+  /// Closes [pollId] (host-only) and broadcasts final tally.
+  _ida.Future<_i55397vm.PollSummary> closePoll(
+    int pollId,
+    String hostToken,
+  ) => caller.callServerEndpoint<_i55397vm.PollSummary>(
+    'poll',
+    'closePoll',
+    {
+      'pollId': pollId,
+      'hostToken': hostToken,
+    },
+  );
+
+  /// Returns the latest [PollSummary] for [roomId] for an authorized attendee/host.
+  _ida.Future<_i55397vm.PollSummary?> getActivePoll(
+    int roomId,
+    String sessionToken,
+  ) => caller.callServerEndpoint<_i55397vm.PollSummary?>(
+    'poll',
+    'getActivePoll',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+    },
+  );
+}
+
+/// Endpoint for creating, joining, and live-syncing Sync rooms and scenes.
+/// {@category Endpoint}
+class EndpointRoom extends _isc.EndpointRef {
+  EndpointRoom(_isc.EndpointCaller caller) : super(caller);
+
+  @override
+  String get name => 'room';
+
+  /// Creates a new Sync room in the `waiting` state, seeds default scenes,
+  /// and returns a [RoomJoinResult] containing both `sessionToken` and
+  /// `hostToken`.
+  _ida.Future<_ihewmpjf.RoomJoinResult> createRoom(
+    String title,
+    String hostNickname,
+  ) => caller.callServerEndpoint<_ihewmpjf.RoomJoinResult>(
+    'room',
+    'createRoom',
+    {
+      'title': title,
+      'hostNickname': hostNickname,
+    },
+  );
+
+  /// Returns a public invitation preview for a non-ended room by [joinCode]
+  /// without adding a participant yet (used for Accept / Decline invitation).
+  _ida.Future<_iyn7r0k1.RoomPreview> getRoomPreview(String joinCode) =>
+      caller.callServerEndpoint<_iyn7r0k1.RoomPreview>(
+        'room',
+        'getRoomPreview',
+        {'joinCode': joinCode},
+      );
+
+  /// Joins an existing non-ended room by its 4-digit [joinCode] and [nickname].
+  /// Never exposes `hostToken`. Broadcasts updated participant count.
+  _ida.Future<_ihewmpjf.RoomJoinResult> joinRoom(
+    String joinCode,
+    String nickname,
+  ) => caller.callServerEndpoint<_ihewmpjf.RoomJoinResult>(
+    'room',
+    'joinRoom',
+    {
+      'joinCode': joinCode,
+      'nickname': nickname,
+    },
+  );
+
+  /// Returns the current room state and participant count for an authorized
+  /// [sessionToken] belonging to [roomId].
+  _ida.Future<_ihewmpjf.RoomJoinResult> getRoomState(
+    int roomId,
+    String sessionToken,
+  ) => caller.callServerEndpoint<_ihewmpjf.RoomJoinResult>(
+    'room',
+    'getRoomState',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+    },
+  );
+
+  /// Returns all scenes for [roomId] ordered by `sortOrder`.
+  _ida.Future<List<_i6lcwwlq.Scene>> getScenes(
+    int roomId,
+    String sessionToken,
+  ) => caller.callServerEndpoint<List<_i6lcwwlq.Scene>>(
+    'room',
+    'getScenes',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+    },
+  );
+
+  /// Creates or updates a scene for [roomId] (host-only).
+  _ida.Future<_i6lcwwlq.Scene> upsertScene(
+    int roomId,
+    String hostToken,
+    _i6lcwwlq.Scene scene,
+  ) => caller.callServerEndpoint<_i6lcwwlq.Scene>(
+    'room',
+    'upsertScene',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'scene': scene,
+    },
+  );
+
+  /// Transitions the room from `waiting` to `live` and activates [sceneId]
+  /// (or the first scene if omitted).
+  _ida.Future<void> startRoom(
+    int roomId,
+    String hostToken,
+    int? sceneId,
+  ) => caller.callServerEndpoint<void>(
+    'room',
+    'startRoom',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'sceneId': sceneId,
+    },
+  );
+
+  /// Switches the active scene for all connected devices in [roomId] (host-only).
+  /// Automatically promotes a `waiting` room to `live`.
+  _ida.Future<void> switchScene(
+    int roomId,
+    String hostToken,
+    int sceneId,
+  ) => caller.callServerEndpoint<void>(
+    'room',
+    'switchScene',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'sceneId': sceneId,
+    },
+  );
+
+  /// Broadcasts an urgent alert banner to all connected devices in [roomId].
+  _ida.Future<void> pushUrgentAlert(
+    int roomId,
+    String hostToken,
+    String message,
+  ) => caller.callServerEndpoint<void>(
+    'room',
+    'pushUrgentAlert',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'message': message,
+    },
+  );
+
+  /// Updates an attendee's preferred display language (`en`, `te`, `hi`).
+  _ida.Future<void> setPreferredLanguage(
+    int roomId,
+    String sessionToken,
+    String language,
+  ) => caller.callServerEndpoint<void>(
+    'room',
+    'setPreferredLanguage',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+      'language': language,
+    },
+  );
+
+  /// Rotates the 30-second proof-of-presence check-in token (host-only).
+  _ida.Future<_iljzy4y7.RoomEvent> rotateCheckInToken(
+    int roomId,
+    String hostToken,
+  ) => caller.callServerEndpoint<_iljzy4y7.RoomEvent>(
+    'room',
+    'rotateCheckInToken',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+    },
+  );
+
+  /// Validates a rotating proof-of-presence check-in [token] for [roomId].
+  _ida.Future<bool> submitCheckIn(
+    int roomId,
+    String sessionToken,
+    String token,
+  ) => caller.callServerEndpoint<bool>(
+    'room',
+    'submitCheckIn',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+      'token': token,
+    },
+  );
+
+  /// Streams real-time [RoomEvent] updates for [roomId].
+  /// Immediately yields a full `snapshot` from PostgreSQL so late joiners
+  /// land on the exact active scene.
+  _ida.Stream<_iljzy4y7.RoomEvent> watchRoom(
+    int roomId,
+    String sessionToken,
+  ) =>
+      caller.callStreamingServerEndpoint<
+        _ida.Stream<_iljzy4y7.RoomEvent>,
+        _iljzy4y7.RoomEvent
+      >(
+        'room',
+        'watchRoom',
+        {
+          'roomId': roomId,
+          'sessionToken': sessionToken,
+        },
+        {},
+      );
+
+  /// Ends the room session (host-only), closes any open polls and active mic
+  /// requests, and broadcasts `roomEnded` with a [RoomSummary] to all clients.
+  _ida.Future<_ikpy72cc.RoomSummary> endRoom(
+    int roomId,
+    String hostToken,
+  ) => caller.callServerEndpoint<_ikpy72cc.RoomSummary>(
+    'room',
+    'endRoom',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+    },
+  );
+
+  /// Returns the [RoomSummary] for [roomId] for any authorized participant.
+  _ida.Future<_ikpy72cc.RoomSummary> getRoomSummary(
+    int roomId,
+    String sessionToken,
+  ) => caller.callServerEndpoint<_ikpy72cc.RoomSummary>(
+    'room',
+    'getRoomSummary',
+    {
+      'roomId': roomId,
+      'sessionToken': sessionToken,
+    },
+  );
+}
+
 /// This is an example endpoint that returns a greeting message through
 /// its [hello] method.
 /// {@category Endpoint}
@@ -412,6 +821,12 @@ class Client extends _isc.ServerpodClientShared {
 
   late final EndpointJwtRefresh jwtRefresh = EndpointJwtRefresh(this);
 
+  late final EndpointMic mic = EndpointMic(this);
+
+  late final EndpointPoll poll = EndpointPoll(this);
+
+  late final EndpointRoom room = EndpointRoom(this);
+
   late final EndpointGreeting greeting = EndpointGreeting(this);
 
   late final Modules modules = Modules(this);
@@ -420,6 +835,9 @@ class Client extends _isc.ServerpodClientShared {
   Map<String, _isc.EndpointRef> get endpointRefLookup => {
     'emailIdp': emailIdp,
     'jwtRefresh': jwtRefresh,
+    'mic': mic,
+    'poll': poll,
+    'room': room,
     'greeting': greeting,
   };
 

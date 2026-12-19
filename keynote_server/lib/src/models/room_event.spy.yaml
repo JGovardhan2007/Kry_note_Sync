@@ -1,0 +1,17 @@
+class: RoomEvent
+fields:
+  type: String
+  roomState: String
+  activeScene: Scene?
+  scenes: List<Scene>?
+  participantCount: int?
+  alertMessage: String?
+  alertTranslations: Map<String, String>?
+  activePoll: PollSummary?
+  micQueue: List<MicRequest>?
+  roomSummary: RoomSummary?
+  captionSpeaker: String?
+  captionText: String?
+  checkInToken: String?
+  checkInExpiresAt: DateTime?
+  checkedInCount: int?

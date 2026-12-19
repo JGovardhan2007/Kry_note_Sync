@@ -1,0 +1,15 @@
+class: Room
+table: rooms
+fields:
+  joinCode: String
+  title: String
+  state: String, default='waiting'
+  hostToken: String
+  activeSceneId: int?
+  checkInToken: String?
+  checkInExpiresAt: DateTime?
+  createdAt: DateTime, default=now
+  endedAt: DateTime?
+indexes:
+  rooms_join_code_idx:
+    fields: joinCode

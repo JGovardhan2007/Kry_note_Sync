@@ -1,0 +1,7 @@
+class: VoiceChunk
+fields:
+  roomId: int
+  micRequestId: int
+  senderNickname: String
+  audioBytes: ByteData
+  mimeType: String

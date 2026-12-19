@@ -1,0 +1,16 @@
+class: Participant
+table: participants
+fields:
+  roomId: int, relation(parent=rooms, onDelete=Cascade)
+  nickname: String
+  sessionToken: String
+  role: String
+  preferredLanguage: String, default='en'
+  checkedInAt: DateTime?
+  joinedAt: DateTime, default=now
+indexes:
+  participants_room_idx:
+    fields: roomId
+  participants_token_idx:
+    fields: sessionToken
+    unique: true

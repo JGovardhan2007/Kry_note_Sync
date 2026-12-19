@@ -1,0 +1,11 @@
+class: Scene
+table: scenes
+fields:
+  roomId: int, relation(parent=rooms, onDelete=Cascade)
+  type: String
+  title: String
+  body: String
+  sortOrder: int
+indexes:
+  scenes_room_idx:
+    fields: roomId

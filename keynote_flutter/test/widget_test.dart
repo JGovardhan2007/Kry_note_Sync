@@ -1,15 +1,18 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility that Flutter provides. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:typed_data';
 
-// import 'package:flutter/material.dart';
-// import 'package:flutter_test/flutter_test.dart';
-//
-// import 'package:keynote/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:keynote/core/acoustic_chime.dart';
 
 void main() {
-  // Add your app tests here
+  test(
+    'AcousticChime detects generated dual-tone chime and rejects silence',
+    () {
+      final wav = AcousticChime.buildRoomChimeWav();
+      final pcmOnly = wav.sublist(44);
+      expect(AcousticChime.detectRoomChime(pcmOnly), isTrue);
+
+      final silence = Uint8List(pcmOnly.length);
+      expect(AcousticChime.detectRoomChime(silence), isFalse);
+    },
+  );
 }
