@@ -22,7 +22,7 @@ Widget buildWayfindingMapImage(String src) {
         final bytes = base64Decode(clean.substring(commaIdx + 1));
         return Image.memory(
           bytes,
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
           errorBuilder: (_, _, _) => const SizedBox.shrink(),
         );
       } catch (_) {
@@ -32,7 +32,7 @@ Widget buildWayfindingMapImage(String src) {
   }
   return Image.network(
     clean,
-    fit: BoxFit.cover,
+    fit: BoxFit.contain,
     errorBuilder: (_, _, _) => const SizedBox.shrink(),
   );
 }
@@ -1382,7 +1382,7 @@ class _Guided3DWayfindingViewState extends State<_Guided3DWayfindingView>
             child: ClipRRect(
               borderRadius: BorderRadius.circular(20),
               child: Container(
-                height: 280,
+                height: 240,
                 decoration: BoxDecoration(
                   color: const Color(0xFF0A0E18),
                   border: Border.all(
@@ -1426,7 +1426,7 @@ class _Guided3DWayfindingViewState extends State<_Guided3DWayfindingView>
                                 transform: matrix,
                                 child: Container(
                                   width: 280,
-                                  height: 210,
+                                  height: 200,
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(14),
                                     color: const Color(0xFF131A2C),

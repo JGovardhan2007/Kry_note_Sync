@@ -963,7 +963,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                     GuidedWayfindingStep(
                       title: 'Nav ${_guidedSteps.length + 1} • Next Floor',
                       instruction: 'Follow the path to the next checkpoint.',
-                      buttonLabel: 'Reached',
+                      buttonLabel: 'Next Step',
                     ),
                   );
                   _loadGuidedStepIntoCtrls(_guidedSteps.length - 1);
@@ -1040,7 +1040,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
-            const height = 180.0;
+            const height = 220.0;
             return GestureDetector(
               onTapDown: (details) {
                 final dx = (details.localPosition.dx / width).clamp(0.03, 0.97);
