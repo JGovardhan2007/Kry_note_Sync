@@ -1381,7 +1381,7 @@ class _Guided3DWayfindingViewState extends State<_Guided3DWayfindingView>
           duration: const Duration(milliseconds: 350),
           child: KeyedSubtree(
             key: ValueKey('guided_step_$_stepIdx'),
-            child: step.buildings.isNotEmpty && _is3dMode
+            child: _is3dMode
                 ? SandboxedSceneEmbed(
                     html: buildThreeDMapHtml(
                       imageUrl: step.imageUrl,
