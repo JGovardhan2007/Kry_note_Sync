@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:keynote_client/keynote_client.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../client.dart';
 import '../../core/acoustic_chime.dart';
 import '../../core/notification_service.dart';
+import '../../core/scene_theme_spec.dart';
 import '../../core/sync_theme.dart';
 import '../../core/wifi_connect_service.dart';
 import '../../providers/room_provider.dart';
@@ -147,9 +149,9 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
                   SelectableText(
                     showingWifi
                         ? (wifiConfig.password != null &&
-                                wifiConfig.password!.isNotEmpty
-                            ? 'Scan to join ${wifiConfig.ssid}\nPassword: ${wifiConfig.password}'
-                            : 'Scan to join ${wifiConfig.ssid} (Open network)')
+                                  wifiConfig.password!.isNotEmpty
+                              ? 'Scan to join ${wifiConfig.ssid}\nPassword: ${wifiConfig.password}'
+                              : 'Scan to join ${wifiConfig.ssid} (Open network)')
                         : joinUrl,
                     textAlign: TextAlign.center,
                     style: TextStyle(
@@ -202,14 +204,34 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
       context,
       roomId: widget.room.roomId,
       roomTitle: widget.room.title,
+      hostToken: widget.room.hostToken,
       existing: existing,
       nextSortOrder: nextSortOrder,
     );
     if (scene != null) {
+      // AI-generated scenes already return with a DB id assigned.
+      if (existing == null && scene.id != null) {
+        return;
+      }
       await _runAction(
         () => ref.read(roomLiveProvider.notifier).upsertScene(scene),
       );
     }
+  }
+
+  Future<void> _moveScene(List<Scene> scenes, int index, int delta) async {
+    final target = index + delta;
+    if (target < 0 || target >= scenes.length) return;
+    final token = widget.room.hostToken;
+    if (token == null) return;
+    final reordered = [...scenes];
+    final item = reordered.removeAt(index);
+    reordered.insert(target, item);
+    final ids = reordered.map((s) => s.id).whereType<int>().toList();
+    if (ids.length != reordered.length) return;
+    await _runAction(
+      () => client.room.reorderScenes(widget.room.roomId, token, ids),
+    );
   }
 
   Future<void> _showLaunchPollDialog() async {
@@ -800,9 +822,11 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
           ],
         ),
         const SizedBox(height: 8),
-        ...live.scenes.map((scene) {
+        ...List.generate(live.scenes.length, (i) {
+          final scene = live.scenes[i];
           final isActive = activeScene?.id == scene.id;
-          final accent = _sceneAccent(scene.type);
+          final customTheme = SceneThemeSpec.tryParseFromSceneBody(scene.body);
+          final accent = customTheme?.accent ?? _sceneAccent(scene.type);
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -823,7 +847,8 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
                   gradient: isActive
-                      ? SyncTheme.sceneGradient(scene.type)
+                      ? (customTheme?.gradient ??
+                            SyncTheme.sceneGradient(scene.type))
                       : null,
                   color: isActive ? null : Colors.white.withValues(alpha: 0.06),
                   border: Border.all(
@@ -874,6 +899,37 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
                       ),
                       const SizedBox(width: 8),
                     ],
+                    if (i > 0)
+                      IconButton(
+                        tooltip: 'Move Up',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: Icon(
+                          Icons.arrow_upward_rounded,
+                          size: 17,
+                          color: Colors.white.withValues(alpha: 0.6),
+                        ),
+                        onPressed: _isBusy
+                            ? null
+                            : () => _moveScene(live.scenes, i, -1),
+                      ),
+                    if (i < live.scenes.length - 1) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: 'Move Down',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: Icon(
+                          Icons.arrow_downward_rounded,
+                          size: 17,
+                          color: Colors.white.withValues(alpha: 0.6),
+                        ),
+                        onPressed: _isBusy
+                            ? null
+                            : () => _moveScene(live.scenes, i, 1),
+                      ),
+                    ],
+                    const SizedBox(width: 6),
                     IconButton(
                       tooltip: 'Edit Scene',
                       padding: EdgeInsets.zero,
@@ -907,6 +963,80 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
             color: Colors.white,
             fontSize: 22,
             fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 16),
+        SyncGlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.hub_rounded, color: Colors.white, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    widget.room.parentRoomCode != null
+                        ? 'Sub-Room Hierarchy'
+                        : 'Main Room & Sub-Rooms',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (widget.room.parentRoomCode != null)
+                Text(
+                  'Linked to Main Room: ${widget.room.parentRoomTitle ?? 'Main Room'} (#${widget.room.parentRoomCode})',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.78),
+                    fontSize: 13,
+                  ),
+                )
+              else
+                FutureBuilder<List<RoomPreview>>(
+                  future: ref
+                      .read(roomSessionProvider.notifier)
+                      .fetchSubRooms(widget.room.joinCode),
+                  builder: (context, snapshot) {
+                    final subs = snapshot.data ?? const [];
+                    if (subs.isEmpty) {
+                      return Text(
+                        'No Sub-Rooms linked yet. Create a new room and enter #${widget.room.joinCode} as its Main Room Code.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.65),
+                          fontSize: 12.5,
+                        ),
+                      );
+                    }
+                    return Column(
+                      children: subs
+                          .map(
+                            (sub) => ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                sub.title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                'Code #${sub.joinCode} • ${sub.participantCount} joined',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.65),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    );
+                  },
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 16),

@@ -21,6 +21,7 @@ abstract class Room
     String? state,
     required this.hostToken,
     this.activeSceneId,
+    this.parentRoomCode,
     this.checkInToken,
     this.checkInExpiresAt,
     DateTime? createdAt,
@@ -35,6 +36,7 @@ abstract class Room
     String? state,
     required String hostToken,
     int? activeSceneId,
+    String? parentRoomCode,
     String? checkInToken,
     DateTime? checkInExpiresAt,
     DateTime? createdAt,
@@ -49,6 +51,7 @@ abstract class Room
       state: jsonSerialization['state'] as String?,
       hostToken: jsonSerialization['hostToken'] as String,
       activeSceneId: jsonSerialization['activeSceneId'] as int?,
+      parentRoomCode: jsonSerialization['parentRoomCode'] as String?,
       checkInToken: jsonSerialization['checkInToken'] as String?,
       checkInExpiresAt: jsonSerialization['checkInExpiresAt'] == null
           ? null
@@ -79,6 +82,8 @@ abstract class Room
 
   int? activeSceneId;
 
+  String? parentRoomCode;
+
   String? checkInToken;
 
   DateTime? checkInExpiresAt;
@@ -97,6 +102,7 @@ abstract class Room
     String? state,
     String? hostToken,
     int? activeSceneId,
+    String? parentRoomCode,
     String? checkInToken,
     DateTime? checkInExpiresAt = const _isc.$UndefinedDateTime(),
     DateTime? createdAt,
@@ -112,6 +118,7 @@ abstract class Room
       'state': state,
       'hostToken': hostToken,
       if (activeSceneId != null) 'activeSceneId': activeSceneId,
+      if (parentRoomCode != null) 'parentRoomCode': parentRoomCode,
       if (checkInToken != null) 'checkInToken': checkInToken,
       if (checkInExpiresAt != null)
         'checkInExpiresAt': checkInExpiresAt?.toJson(),
@@ -130,6 +137,7 @@ abstract class Room
       'state': state,
       'hostToken': hostToken,
       if (activeSceneId != null) 'activeSceneId': activeSceneId,
+      if (parentRoomCode != null) 'parentRoomCode': parentRoomCode,
       if (checkInToken != null) 'checkInToken': checkInToken,
       if (checkInExpiresAt != null)
         'checkInExpiresAt': checkInExpiresAt?.toJson(),
@@ -154,6 +162,7 @@ class _RoomImpl extends Room {
     String? state,
     required String hostToken,
     int? activeSceneId,
+    String? parentRoomCode,
     String? checkInToken,
     DateTime? checkInExpiresAt,
     DateTime? createdAt,
@@ -165,6 +174,7 @@ class _RoomImpl extends Room {
          state: state,
          hostToken: hostToken,
          activeSceneId: activeSceneId,
+         parentRoomCode: parentRoomCode,
          checkInToken: checkInToken,
          checkInExpiresAt: checkInExpiresAt,
          createdAt: createdAt,
@@ -182,6 +192,7 @@ class _RoomImpl extends Room {
     String? state,
     String? hostToken,
     Object? activeSceneId = _Undefined,
+    Object? parentRoomCode = _Undefined,
     Object? checkInToken = _Undefined,
     DateTime? checkInExpiresAt = const _isc.$UndefinedDateTime(),
     DateTime? createdAt,
@@ -194,6 +205,9 @@ class _RoomImpl extends Room {
       state: state ?? this.state,
       hostToken: hostToken ?? this.hostToken,
       activeSceneId: activeSceneId is int? ? activeSceneId : this.activeSceneId,
+      parentRoomCode: parentRoomCode is String?
+          ? parentRoomCode
+          : this.parentRoomCode,
       checkInToken: checkInToken is String? ? checkInToken : this.checkInToken,
       checkInExpiresAt: checkInExpiresAt is _isc.UndefinedSentinel
           ? this.checkInExpiresAt

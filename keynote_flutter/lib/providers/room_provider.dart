@@ -6,6 +6,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../client.dart';
 
+/// Remembers a Sub-Room that the attendee left due to weak Wi-Fi signal
+/// so returning into range can fire a re-join invitation notification.
+final lastLeftSubRoomProvider =
+    StateProvider<({String joinCode, String title})?>((ref) => null);
+
 /// Holds the active Sync room session (`null` when not in a room),
 /// automatically resuming from local storage on app startup.
 final roomSessionProvider =
@@ -55,6 +60,8 @@ class RoomSessionNotifier extends AsyncNotifier<RoomJoinResult?> {
         role: fetched.role,
         nickname: fetched.nickname,
         participantCount: fetched.participantCount,
+        parentRoomCode: fetched.parentRoomCode,
+        parentRoomTitle: fetched.parentRoomTitle,
       );
       await _saveSession(resumed);
       return resumed;
@@ -78,6 +85,8 @@ class RoomSessionNotifier extends AsyncNotifier<RoomJoinResult?> {
         'hostToken': result.hostToken,
         'role': result.role,
         'nickname': result.nickname,
+        'parentRoomCode': result.parentRoomCode,
+        'parentRoomTitle': result.parentRoomTitle,
       }),
     );
   }
@@ -87,14 +96,19 @@ class RoomSessionNotifier extends AsyncNotifier<RoomJoinResult?> {
     await prefs.remove(_storageKey);
   }
 
-  /// Creates a new Sync room as host.
+  /// Creates a new Sync room as host, optionally linked to a Main Room.
   Future<void> createRoom({
     required String title,
     required String hostNickname,
+    String? parentRoomCode,
   }) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
-      final created = await client.room.createRoom(title, hostNickname);
+      final created = await client.room.createRoom(
+        title,
+        hostNickname,
+        parentRoomCode: parentRoomCode,
+      );
       await _saveSession(created);
       return created;
     });
@@ -118,6 +132,23 @@ class RoomSessionNotifier extends AsyncNotifier<RoomJoinResult?> {
     });
   }
 
+  /// Switches the current attendee into another room (e.g. Main Room <->
+  /// Sub-Room) using their existing nickname without leaving to the landing page.
+  Future<void> switchToRoom(String targetJoinCode) async {
+    final current = state.valueOrNull;
+    final nickname = current?.nickname.isNotEmpty == true
+        ? current!.nickname
+        : 'Guest';
+    final joined = await client.room.joinRoom(targetJoinCode, nickname);
+    await _saveSession(joined);
+    state = AsyncData(joined);
+  }
+
+  /// Fetches active Sub-Rooms linked to a Main Room.
+  Future<List<RoomPreview>> fetchSubRooms(String mainJoinCode) async {
+    return await client.room.listSubRooms(mainJoinCode);
+  }
+
   /// Refreshes the current room snapshot from PostgreSQL.
   Future<void> refreshRoomState() async {
     final current = state.valueOrNull;
@@ -139,6 +170,8 @@ class RoomSessionNotifier extends AsyncNotifier<RoomJoinResult?> {
         role: fetched.role,
         nickname: fetched.nickname,
         participantCount: fetched.participantCount,
+        parentRoomCode: fetched.parentRoomCode,
+        parentRoomTitle: fetched.parentRoomTitle,
       );
     });
     if (updated.hasValue) {
@@ -148,6 +181,7 @@ class RoomSessionNotifier extends AsyncNotifier<RoomJoinResult?> {
 
   /// Clears the local session and returns to the landing screen.
   Future<void> leaveRoom() async {
+    ref.read(lastLeftSubRoomProvider.notifier).state = null;
     await _clearSavedSession();
     state = const AsyncData(null);
   }

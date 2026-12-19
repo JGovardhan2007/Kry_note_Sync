@@ -16,13 +16,23 @@ class NotificationService {
     BuildContext? context,
     required String title,
     required String body,
+    String? actionLabel,
+    VoidCallback? onTap,
   }) {
-    platform.showSystemNotification(title, body);
+    platform.showSystemNotification(title, body, onTap: onTap);
     if (context != null && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
           backgroundColor: const Color(0xFF1A1822),
+          duration: Duration(seconds: onTap != null ? 8 : 4),
+          action: onTap != null
+              ? SnackBarAction(
+                  label: actionLabel ?? 'Open',
+                  textColor: const Color(0xFF7B61FF),
+                  onPressed: onTap,
+                )
+              : null,
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

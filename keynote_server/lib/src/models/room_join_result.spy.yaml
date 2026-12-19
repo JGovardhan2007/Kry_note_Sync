@@ -10,3 +10,5 @@ fields:
   role: String
   nickname: String
   participantCount: int
+  parentRoomCode: String?
+  parentRoomTitle: String?

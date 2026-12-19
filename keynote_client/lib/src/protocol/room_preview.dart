@@ -21,6 +21,8 @@ abstract class RoomPreview
     required this.state,
     required this.hostName,
     required this.participantCount,
+    this.parentRoomCode,
+    this.parentRoomTitle,
   });
 
   factory RoomPreview({
@@ -30,6 +32,8 @@ abstract class RoomPreview
     required String state,
     required String hostName,
     required int participantCount,
+    String? parentRoomCode,
+    String? parentRoomTitle,
   }) = _RoomPreviewImpl;
 
   factory RoomPreview.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -40,6 +44,8 @@ abstract class RoomPreview
       state: jsonSerialization['state'] as String,
       hostName: jsonSerialization['hostName'] as String,
       participantCount: jsonSerialization['participantCount'] as int,
+      parentRoomCode: jsonSerialization['parentRoomCode'] as String?,
+      parentRoomTitle: jsonSerialization['parentRoomTitle'] as String?,
     );
   }
 
@@ -55,6 +61,10 @@ abstract class RoomPreview
 
   int participantCount;
 
+  String? parentRoomCode;
+
+  String? parentRoomTitle;
+
   /// Returns a shallow copy of this [RoomPreview]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -65,6 +75,8 @@ abstract class RoomPreview
     String? state,
     String? hostName,
     int? participantCount,
+    String? parentRoomCode,
+    String? parentRoomTitle,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -76,6 +88,8 @@ abstract class RoomPreview
       'state': state,
       'hostName': hostName,
       'participantCount': participantCount,
+      if (parentRoomCode != null) 'parentRoomCode': parentRoomCode,
+      if (parentRoomTitle != null) 'parentRoomTitle': parentRoomTitle,
     };
   }
 
@@ -89,6 +103,8 @@ abstract class RoomPreview
       'state': state,
       'hostName': hostName,
       'participantCount': participantCount,
+      if (parentRoomCode != null) 'parentRoomCode': parentRoomCode,
+      if (parentRoomTitle != null) 'parentRoomTitle': parentRoomTitle,
     };
   }
 
@@ -98,6 +114,8 @@ abstract class RoomPreview
   }
 }
 
+class _Undefined {}
+
 class _RoomPreviewImpl extends RoomPreview {
   _RoomPreviewImpl({
     required int roomId,
@@ -106,6 +124,8 @@ class _RoomPreviewImpl extends RoomPreview {
     required String state,
     required String hostName,
     required int participantCount,
+    String? parentRoomCode,
+    String? parentRoomTitle,
   }) : super._(
          roomId: roomId,
          joinCode: joinCode,
@@ -113,6 +133,8 @@ class _RoomPreviewImpl extends RoomPreview {
          state: state,
          hostName: hostName,
          participantCount: participantCount,
+         parentRoomCode: parentRoomCode,
+         parentRoomTitle: parentRoomTitle,
        );
 
   /// Returns a shallow copy of this [RoomPreview]
@@ -126,6 +148,8 @@ class _RoomPreviewImpl extends RoomPreview {
     String? state,
     String? hostName,
     int? participantCount,
+    Object? parentRoomCode = _Undefined,
+    Object? parentRoomTitle = _Undefined,
   }) {
     return RoomPreview(
       roomId: roomId ?? this.roomId,
@@ -134,6 +158,12 @@ class _RoomPreviewImpl extends RoomPreview {
       state: state ?? this.state,
       hostName: hostName ?? this.hostName,
       participantCount: participantCount ?? this.participantCount,
+      parentRoomCode: parentRoomCode is String?
+          ? parentRoomCode
+          : this.parentRoomCode,
+      parentRoomTitle: parentRoomTitle is String?
+          ? parentRoomTitle
+          : this.parentRoomTitle,
     );
   }
 }

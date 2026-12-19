@@ -695,6 +695,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<String>(),
               nullable: false,
             ),
+            'parentRoomCode': _is.ParameterDescription(
+              name: 'parentRoomCode',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -705,6 +710,26 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['title'],
                     params['hostNickname'],
+                    parentRoomCode: params['parentRoomCode'],
+                  ),
+        ),
+        'listSubRooms': _is.MethodConnector(
+          name: 'listSubRooms',
+          params: {
+            'mainJoinCode': _is.ParameterDescription(
+              name: 'mainJoinCode',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['room'] as _io7erjyw.RoomEndpoint).listSubRooms(
+                    session,
+                    params['mainJoinCode'],
                   ),
         ),
         'getRoomPreview': _is.MethodConnector(
@@ -829,6 +854,68 @@ class Endpoints extends _is.EndpointDispatch {
                     params['roomId'],
                     params['hostToken'],
                     params['scene'],
+                  ),
+        ),
+        'reorderScenes': _is.MethodConnector(
+          name: 'reorderScenes',
+          params: {
+            'roomId': _is.ParameterDescription(
+              name: 'roomId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'sceneIds': _is.ParameterDescription(
+              name: 'sceneIds',
+              type: _is.getType<List<int>>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['room'] as _io7erjyw.RoomEndpoint).reorderScenes(
+                    session,
+                    params['roomId'],
+                    params['hostToken'],
+                    params['sceneIds'],
+                  ),
+        ),
+        'generateSceneWithAi': _is.MethodConnector(
+          name: 'generateSceneWithAi',
+          params: {
+            'roomId': _is.ParameterDescription(
+              name: 'roomId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'hostToken': _is.ParameterDescription(
+              name: 'hostToken',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'prompt': _is.ParameterDescription(
+              name: 'prompt',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['room'] as _io7erjyw.RoomEndpoint)
+                  .generateSceneWithAi(
+                    session,
+                    params['roomId'],
+                    params['hostToken'],
+                    params['prompt'],
                   ),
         ),
         'startRoom': _is.MethodConnector(

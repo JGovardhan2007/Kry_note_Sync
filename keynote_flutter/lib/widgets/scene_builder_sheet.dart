@@ -3,13 +3,17 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:keynote_client/keynote_client.dart';
 
+import '../client.dart';
+import '../core/scene_theme_spec.dart';
 import '../core/sync_theme.dart';
 
-/// Custom dark-glass Scene Builder bottom sheet with zero stock Material boxes.
+/// Custom dark-glass Scene Builder bottom sheet with "Design It Yourself"
+/// and "Make It with AI" modes.
 Future<Scene?> showSceneBuilderSheet(
   BuildContext context, {
   required int roomId,
   required String roomTitle,
+  String? hostToken,
   Scene? existing,
   required int nextSortOrder,
 }) {
@@ -23,6 +27,7 @@ Future<Scene?> showSceneBuilderSheet(
     builder: (_) => _SceneBuilderSheetBody(
       roomId: roomId,
       roomTitle: roomTitle,
+      hostToken: hostToken,
       existing: existing,
       nextSortOrder: nextSortOrder,
     ),
@@ -33,12 +38,14 @@ class _SceneBuilderSheetBody extends StatefulWidget {
   const _SceneBuilderSheetBody({
     required this.roomId,
     required this.roomTitle,
+    required this.hostToken,
     required this.existing,
     required this.nextSortOrder,
   });
 
   final int roomId;
   final String roomTitle;
+  final String? hostToken;
   final Scene? existing;
   final int nextSortOrder;
 
@@ -47,13 +54,26 @@ class _SceneBuilderSheetBody extends StatefulWidget {
 }
 
 class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
+  String _builderMode = 'manual'; // 'manual' | 'ai'
+  bool _generatingAi = false;
+  String? _aiError;
+  late final TextEditingController _aiPromptCtrl;
+
   late String _selectedType;
   late final TextEditingController _titleCtrl;
+  late final TextEditingController _badgeCtrl;
   late final TextEditingController _wifiCtrl;
   late final TextEditingController _passCtrl;
+  late final TextEditingController _nextRoomCtrl;
+  late final TextEditingController _nextCodeCtrl;
+  late final TextEditingController _nextWifiCtrl;
+  late final TextEditingController _nextPassCtrl;
   late final TextEditingController _urlCtrl;
+  late final TextEditingController _htmlCtrl;
   late final TextEditingController _descCtrl;
-  String _dynamicKind = 'mini_app';
+  String _dynamicKind = 'custom';
+  String _actionType = 'none';
+  SceneThemeSpec _selectedTheme = SceneThemeSpec.presets.first;
   final List<(TextEditingController, TextEditingController)> _rows = [];
 
   @override
@@ -65,19 +85,37 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
       _selectedType = 'welcome';
     }
 
+    _aiPromptCtrl = TextEditingController();
     _titleCtrl = TextEditingController(text: existing?.title ?? '');
+    _badgeCtrl = TextEditingController();
     _wifiCtrl = TextEditingController();
     _passCtrl = TextEditingController();
+    _nextRoomCtrl = TextEditingController();
+    _nextCodeCtrl = TextEditingController();
+    _nextWifiCtrl = TextEditingController();
+    _nextPassCtrl = TextEditingController();
     _urlCtrl = TextEditingController();
+    _htmlCtrl = TextEditingController();
     _descCtrl = TextEditingController();
 
     if (existing != null) {
       if (_selectedType == 'dynamic') {
         try {
           final decoded = jsonDecode(existing.body) as Map<String, dynamic>;
-          _dynamicKind = (decoded['kind'] ?? 'mini_app').toString();
-          _urlCtrl.text = (decoded['url'] ?? '').toString();
+          _dynamicKind = (decoded['kind'] ?? 'custom').toString();
+          _badgeCtrl.text = (decoded['badge'] ?? '').toString();
+          _urlCtrl.text = (decoded['model3dUrl'] ?? decoded['url'] ?? '')
+              .toString();
+          _htmlCtrl.text = (decoded['html'] ?? '').toString();
           _descCtrl.text = (decoded['description'] ?? '').toString();
+          final parsedTheme = SceneThemeSpec.tryParseFromSceneBody(
+            existing.body,
+          );
+          if (parsedTheme != null) _selectedTheme = parsedTheme;
+          final action = decoded['action'];
+          if (action is Map && action['type'] != null) {
+            _actionType = action['type'].toString();
+          }
         } catch (_) {
           _descCtrl.text = existing.body;
         }
@@ -96,6 +134,20 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
           } else if (_selectedType == 'schedule' &&
               (lower.startsWith('pass:') || lower.startsWith('password:'))) {
             _passCtrl.text = line.substring(line.indexOf(':') + 1).trim();
+          } else if (_selectedType == 'schedule' &&
+              lower.startsWith('next room:')) {
+            _nextRoomCtrl.text = line.substring(line.indexOf(':') + 1).trim();
+          } else if (_selectedType == 'schedule' &&
+              lower.startsWith('next code:')) {
+            _nextCodeCtrl.text = line.substring(line.indexOf(':') + 1).trim();
+          } else if (_selectedType == 'schedule' &&
+              (lower.startsWith('next wi-fi:') ||
+                  lower.startsWith('next wifi:'))) {
+            _nextWifiCtrl.text = line.substring(line.indexOf(':') + 1).trim();
+          } else if (_selectedType == 'schedule' &&
+              (lower.startsWith('next pass:') ||
+                  lower.startsWith('next password:'))) {
+            _nextPassCtrl.text = line.substring(line.indexOf(':') + 1).trim();
           } else if (_selectedType == 'schedule' && line.contains('—')) {
             final idx = line.indexOf('—');
             parsed.add((
@@ -121,10 +173,17 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
 
   @override
   void dispose() {
+    _aiPromptCtrl.dispose();
     _titleCtrl.dispose();
+    _badgeCtrl.dispose();
     _wifiCtrl.dispose();
     _passCtrl.dispose();
+    _nextRoomCtrl.dispose();
+    _nextCodeCtrl.dispose();
+    _nextWifiCtrl.dispose();
+    _nextPassCtrl.dispose();
     _urlCtrl.dispose();
+    _htmlCtrl.dispose();
     _descCtrl.dispose();
     for (final pair in _rows) {
       pair.$1.dispose();
@@ -187,14 +246,60 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     });
   }
 
+  Future<void> _generateWithAi() async {
+    final prompt = _aiPromptCtrl.text.trim();
+    if (prompt.isEmpty || widget.hostToken == null) return;
+    setState(() {
+      _generatingAi = true;
+      _aiError = null;
+    });
+    try {
+      final scene = await client.room.generateSceneWithAi(
+        widget.roomId,
+        widget.hostToken!,
+        prompt,
+      );
+      if (mounted) {
+        Navigator.pop(context, scene);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _aiError = e.toString();
+          _generatingAi = false;
+        });
+      }
+    }
+  }
+
   void _saveAndClose() {
     late String finalBody;
     if (_selectedType == 'dynamic') {
-      finalBody = jsonEncode({
+      final urlText = _urlCtrl.text.trim();
+      final htmlText = _htmlCtrl.text.trim();
+      final badgeText = _badgeCtrl.text.trim();
+      final payload = <String, dynamic>{
         'kind': _dynamicKind,
-        'url': _urlCtrl.text.trim(),
+        'theme': _selectedTheme.toJson(),
+        if (badgeText.isNotEmpty) 'badge': badgeText.toUpperCase(),
         'description': _descCtrl.text.trim(),
-      });
+        if (_dynamicKind == 'model3d' && urlText.isNotEmpty)
+          'model3dUrl': urlText
+        else if (urlText.isNotEmpty)
+          'url': urlText,
+        if (htmlText.isNotEmpty) 'html': htmlText,
+        if (_actionType != 'none')
+          'action': {
+            'type': _actionType,
+            'label': _actionType == 'toggle_flashlight'
+                ? 'Turn On Flashlight'
+                : 'Send Crowd Pulse',
+            'icon': _actionType == 'toggle_flashlight'
+                ? 'flash_on'
+                : 'vibration',
+          },
+      };
+      finalBody = jsonEncode(payload);
     } else {
       final parts = <String>[];
       if (_selectedType == 'schedule') {
@@ -203,6 +308,18 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
         }
         if (_passCtrl.text.trim().isNotEmpty) {
           parts.add('Pass: ${_passCtrl.text.trim()}');
+        }
+        if (_nextRoomCtrl.text.trim().isNotEmpty) {
+          parts.add('Next Room: ${_nextRoomCtrl.text.trim()}');
+        }
+        if (_nextCodeCtrl.text.trim().isNotEmpty) {
+          parts.add('Next Code: ${_nextCodeCtrl.text.trim()}');
+        }
+        if (_nextWifiCtrl.text.trim().isNotEmpty) {
+          parts.add('Next Wi-Fi: ${_nextWifiCtrl.text.trim()}');
+        }
+        if (_nextPassCtrl.text.trim().isNotEmpty) {
+          parts.add('Next Pass: ${_nextPassCtrl.text.trim()}');
         }
       }
       for (final row in _rows) {
@@ -320,164 +437,372 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              _PillSelector(
-                items: const [
-                  ('welcome', 'Info'),
-                  ('schedule', 'Schedule'),
-                  ('alert', 'Notice'),
-                  ('dynamic', 'Interactive'),
-                ],
-                selected: _selectedType,
-                onSelect: (v) => setState(() => _selectedType = v),
-              ),
-              const SizedBox(height: 18),
-              _GlassInput(
-                label: 'HEADLINE',
-                controller: _titleCtrl,
-                hint: 'e.g. Main Hall, Floor 2',
-              ),
-              const SizedBox(height: 16),
-              if (_selectedType == 'dynamic') ...[
+              if (widget.existing == null && widget.hostToken != null) ...[
+                const SizedBox(height: 14),
                 _PillSelector(
                   items: const [
-                    ('mini_app', 'Mini-App'),
-                    ('model3d', '3D / Map'),
-                    ('video', 'Video'),
+                    ('manual', 'Design It Yourself'),
+                    ('ai', 'Make It with AI'),
                   ],
-                  selected: _dynamicKind,
-                  onSelect: (v) => setState(() => _dynamicKind = v),
+                  selected: _builderMode,
+                  onSelect: (v) => setState(() => _builderMode = v),
                 ),
-                const SizedBox(height: 14),
+              ],
+              const SizedBox(height: 16),
+              if (_builderMode == 'ai') ...[
                 _GlassInput(
-                  label: _dynamicKind == 'model3d'
-                      ? '3D MODEL / FLOOR PLAN URL (.GLB)'
-                      : _dynamicKind == 'video'
-                      ? 'VIDEO URL'
-                      : 'INTERACTIVE WEB / GAME URL',
-                  controller: _urlCtrl,
-                  hint: 'https://...',
-                ),
-                const SizedBox(height: 14),
-                _GlassInput(
-                  label: 'ATTENDEE INSTRUCTIONS',
-                  controller: _descCtrl,
-                  hint: 'Short note shown on attendees\' screens',
+                  label: 'DESCRIBE YOUR SCENE OR GAME',
+                  controller: _aiPromptCtrl,
+                  hint:
+                      'e.g. Concert hype screen with a glowing Flash button, or NVIDIA 3D showcase',
                   maxLines: 3,
                 ),
-              ] else ...[
-                if (_selectedType == 'schedule') ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _GlassInput(
-                          label: 'WI-FI NETWORK',
-                          controller: _wifiCtrl,
-                          hint: 'SyncEvent_5G',
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final sample in const [
+                      'Concert hype screen with flashlight button',
+                      'NVIDIA green 3D GPU showcase',
+                      'Neon crowd tap speed mini game',
+                    ])
+                      ActionChip(
+                        backgroundColor: Colors.white.withValues(alpha: 0.08),
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.16),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _GlassInput(
-                          label: 'PASSWORD',
-                          controller: _passCtrl,
-                          hint: 'Optional',
+                        label: Text(
+                          sample,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                          ),
                         ),
+                        onPressed: () =>
+                            setState(() => _aiPromptCtrl.text = sample),
                       ),
-                    ],
+                  ],
+                ),
+                if (_aiError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _aiError!,
+                    style: const TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 12.5,
+                    ),
                   ),
-                  const SizedBox(height: 16),
                 ],
-                Text(
-                  _selectedType == 'schedule' ? 'TIMELINE SLOTS' : 'DETAILS',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.55),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.0,
+                const SizedBox(height: 18),
+                FilledButton.icon(
+                  onPressed: _generatingAi ? null : _generateWithAi,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF7B61FF),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: _generatingAi
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.auto_awesome_rounded),
+                  label: Text(
+                    _generatingAi ? 'Generating Scene...' : 'Generate with AI',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                 ),
-                const SizedBox(height: 8),
-                ...List.generate(_rows.length, (i) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
+              ] else ...[
+                _PillSelector(
+                  items: const [
+                    ('welcome', 'Info'),
+                    ('schedule', 'Schedule'),
+                    ('alert', 'Notice'),
+                    ('dynamic', 'Custom / 3D / HTML'),
+                  ],
+                  selected: _selectedType,
+                  onSelect: (v) => setState(() => _selectedType = v),
+                ),
+                const SizedBox(height: 18),
+                _GlassInput(
+                  label: 'HEADLINE',
+                  controller: _titleCtrl,
+                  hint: 'e.g. Main Hall, Floor 2',
+                ),
+                const SizedBox(height: 16),
+                if (_selectedType == 'dynamic') ...[
+                  _PillSelector(
+                    items: const [
+                      ('custom', 'Themed'),
+                      ('model3d', '3D Model'),
+                      ('mini_app', 'HTML / Game'),
+                      ('video', 'Embed URL'),
+                    ],
+                    selected: _dynamicKind,
+                    onSelect: (v) => setState(() => _dynamicKind = v),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'THEME & COLORS',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: SceneThemeSpec.presets.map((preset) {
+                      final selected = _selectedTheme.name == preset.name;
+                      return ChoiceChip(
+                        selected: selected,
+                        selectedColor: preset.accent.withValues(alpha: 0.25),
+                        backgroundColor: Colors.white.withValues(alpha: 0.06),
+                        side: BorderSide(
+                          color: selected
+                              ? preset.accent
+                              : Colors.white.withValues(alpha: 0.14),
+                        ),
+                        avatar: CircleAvatar(
+                          backgroundColor: preset.accent,
+                          radius: 8,
+                        ),
+                        label: Text(
+                          preset.name,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                          ),
+                        ),
+                        onSelected: (_) =>
+                            setState(() => _selectedTheme = preset),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 14),
+                  _GlassInput(
+                    label: 'BADGE LABEL (OPTIONAL)',
+                    controller: _badgeCtrl,
+                    hint: 'e.g. NVIDIA TECH TALK, CONCERT MODE',
+                  ),
+                  const SizedBox(height: 14),
+                  if (_dynamicKind == 'model3d' ||
+                      _dynamicKind == 'video' ||
+                      _dynamicKind == 'mini_app') ...[
+                    _GlassInput(
+                      label: _dynamicKind == 'model3d'
+                          ? '3D MODEL URL (.GLB / .GLTF)'
+                          : 'EXTERNAL URL (OPTIONAL)',
+                      controller: _urlCtrl,
+                      hint: _dynamicKind == 'model3d'
+                          ? 'https://modelviewer.dev/shared-assets/models/Astronaut.glb'
+                          : 'https://...',
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  if (_dynamicKind == 'mini_app' ||
+                      _dynamicKind == 'custom') ...[
+                    _GlassInput(
+                      label: 'HTML / JS GAME OR WIDGET CODE (OPTIONAL)',
+                      controller: _htmlCtrl,
+                      hint: '<!DOCTYPE html><html>...</html>',
+                      maxLines: 4,
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                  _GlassInput(
+                    label: 'DESCRIPTION / INSTRUCTIONS',
+                    controller: _descCtrl,
+                    hint: 'Short note shown on attendees\' screens',
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'HARDWARE / INTERACTION BUTTON',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _PillSelector(
+                    items: const [
+                      ('none', 'None'),
+                      ('toggle_flashlight', 'Flashlight'),
+                      ('vibrate_pulse', 'Haptic Pulse'),
+                    ],
+                    selected: _actionType,
+                    onSelect: (v) => setState(() => _actionType = v),
+                  ),
+                ] else ...[
+                  if (_selectedType == 'schedule') ...[
+                    Row(
                       children: [
                         Expanded(
-                          flex: 2,
                           child: _GlassInput(
-                            controller: _rows[i].$1,
-                            hint: _selectedType == 'schedule'
-                                ? '2:00 PM'
-                                : 'Entrance',
+                            label: 'WI-FI NETWORK',
+                            controller: _wifiCtrl,
+                            hint: 'SyncEvent_5G',
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
-                          flex: 3,
                           child: _GlassInput(
-                            controller: _rows[i].$2,
-                            hint: _selectedType == 'schedule'
-                                ? 'Opening Keynote'
-                                : 'Gate 2, North',
+                            label: 'PASSWORD',
+                            controller: _passCtrl,
+                            hint: 'Optional',
                           ),
                         ),
-                        if (_rows.length > 1)
-                          IconButton(
-                            onPressed: () {
-                              setState(() {
-                                final removed = _rows.removeAt(i);
-                                removed.$1.dispose();
-                                removed.$2.dispose();
-                              });
-                            },
-                            icon: Icon(
-                              Icons.remove_circle_outline_rounded,
-                              color: Colors.white.withValues(alpha: 0.45),
-                              size: 20,
-                            ),
-                          ),
                       ],
                     ),
-                  );
-                }),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        _rows.add((
-                          TextEditingController(),
-                          TextEditingController(),
-                        ));
-                      });
-                    },
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white70,
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _GlassInput(
+                            label: 'NEXT ROOM (OPTIONAL)',
+                            controller: _nextRoomCtrl,
+                            hint: 'Quiz Lab',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _GlassInput(
+                            label: 'NEXT CODE',
+                            controller: _nextCodeCtrl,
+                            hint: '7312',
+                          ),
+                        ),
+                      ],
                     ),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: Text(
-                      _selectedType == 'schedule' ? 'Add Time Slot' : 'Add Row',
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _GlassInput(
+                            label: 'NEXT WI-FI',
+                            controller: _nextWifiCtrl,
+                            hint: 'QuizRoom_5G',
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _GlassInput(
+                            label: 'NEXT PASS',
+                            controller: _nextPassCtrl,
+                            hint: 'Optional',
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 16),
+                  ],
+                  Text(
+                    _selectedType == 'schedule' ? 'TIMELINE SLOTS' : 'DETAILS',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...List.generate(_rows.length, (i) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: _GlassInput(
+                              controller: _rows[i].$1,
+                              hint: _selectedType == 'schedule'
+                                  ? '2:00 PM'
+                                  : 'Entrance',
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 3,
+                            child: _GlassInput(
+                              controller: _rows[i].$2,
+                              hint: _selectedType == 'schedule'
+                                  ? 'Opening Keynote'
+                                  : 'Gate 2, North',
+                            ),
+                          ),
+                          if (_rows.length > 1)
+                            IconButton(
+                              onPressed: () {
+                                setState(() {
+                                  final removed = _rows.removeAt(i);
+                                  removed.$1.dispose();
+                                  removed.$2.dispose();
+                                });
+                              },
+                              icon: Icon(
+                                Icons.remove_circle_outline_rounded,
+                                color: Colors.white.withValues(alpha: 0.45),
+                                size: 20,
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _rows.add((
+                            TextEditingController(),
+                            TextEditingController(),
+                          ));
+                        });
+                      },
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white70,
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(
+                        _selectedType == 'schedule'
+                            ? 'Add Time Slot'
+                            : 'Add Row',
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: _saveAndClose,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Text(
+                    'Save Scene',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                   ),
                 ),
               ],
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: _saveAndClose,
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: const Text(
-                  'Save Scene',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-                ),
-              ),
             ],
           ),
         ),

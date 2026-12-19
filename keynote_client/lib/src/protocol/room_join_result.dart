@@ -25,6 +25,8 @@ abstract class RoomJoinResult
     required this.role,
     required this.nickname,
     required this.participantCount,
+    this.parentRoomCode,
+    this.parentRoomTitle,
   });
 
   factory RoomJoinResult({
@@ -38,6 +40,8 @@ abstract class RoomJoinResult
     required String role,
     required String nickname,
     required int participantCount,
+    String? parentRoomCode,
+    String? parentRoomTitle,
   }) = _RoomJoinResultImpl;
 
   factory RoomJoinResult.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +56,8 @@ abstract class RoomJoinResult
       role: jsonSerialization['role'] as String,
       nickname: jsonSerialization['nickname'] as String,
       participantCount: jsonSerialization['participantCount'] as int,
+      parentRoomCode: jsonSerialization['parentRoomCode'] as String?,
+      parentRoomTitle: jsonSerialization['parentRoomTitle'] as String?,
     );
   }
 
@@ -75,6 +81,10 @@ abstract class RoomJoinResult
 
   int participantCount;
 
+  String? parentRoomCode;
+
+  String? parentRoomTitle;
+
   /// Returns a shallow copy of this [RoomJoinResult]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -89,6 +99,8 @@ abstract class RoomJoinResult
     String? role,
     String? nickname,
     int? participantCount,
+    String? parentRoomCode,
+    String? parentRoomTitle,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -104,6 +116,8 @@ abstract class RoomJoinResult
       'role': role,
       'nickname': nickname,
       'participantCount': participantCount,
+      if (parentRoomCode != null) 'parentRoomCode': parentRoomCode,
+      if (parentRoomTitle != null) 'parentRoomTitle': parentRoomTitle,
     };
   }
 
@@ -121,6 +135,8 @@ abstract class RoomJoinResult
       'role': role,
       'nickname': nickname,
       'participantCount': participantCount,
+      if (parentRoomCode != null) 'parentRoomCode': parentRoomCode,
+      if (parentRoomTitle != null) 'parentRoomTitle': parentRoomTitle,
     };
   }
 
@@ -144,6 +160,8 @@ class _RoomJoinResultImpl extends RoomJoinResult {
     required String role,
     required String nickname,
     required int participantCount,
+    String? parentRoomCode,
+    String? parentRoomTitle,
   }) : super._(
          roomId: roomId,
          participantId: participantId,
@@ -155,6 +173,8 @@ class _RoomJoinResultImpl extends RoomJoinResult {
          role: role,
          nickname: nickname,
          participantCount: participantCount,
+         parentRoomCode: parentRoomCode,
+         parentRoomTitle: parentRoomTitle,
        );
 
   /// Returns a shallow copy of this [RoomJoinResult]
@@ -172,6 +192,8 @@ class _RoomJoinResultImpl extends RoomJoinResult {
     String? role,
     String? nickname,
     int? participantCount,
+    Object? parentRoomCode = _Undefined,
+    Object? parentRoomTitle = _Undefined,
   }) {
     return RoomJoinResult(
       roomId: roomId ?? this.roomId,
@@ -184,6 +206,12 @@ class _RoomJoinResultImpl extends RoomJoinResult {
       role: role ?? this.role,
       nickname: nickname ?? this.nickname,
       participantCount: participantCount ?? this.participantCount,
+      parentRoomCode: parentRoomCode is String?
+          ? parentRoomCode
+          : this.parentRoomCode,
+      parentRoomTitle: parentRoomTitle is String?
+          ? parentRoomTitle
+          : this.parentRoomTitle,
     );
   }
 }

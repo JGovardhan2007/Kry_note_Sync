@@ -27,11 +27,14 @@ poll:
   - getActivePoll:
 room:
   - createRoom:
+  - listSubRooms:
   - getRoomPreview:
   - joinRoom:
   - getRoomState:
   - getScenes:
   - upsertScene:
+  - reorderScenes:
+  - generateSceneWithAi:
   - startRoom:
   - switchScene:
   - pushUrgentAlert:

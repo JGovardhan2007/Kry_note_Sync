@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
+import '../services/scene_ai_service.dart';
 import '../services/voice_ai_service.dart';
 import 'mic_endpoint.dart';
 import 'poll_endpoint.dart';
@@ -15,14 +16,16 @@ class RoomEndpoint extends Endpoint {
 
   /// Creates a new Sync room in the `waiting` state, seeds default scenes,
   /// and returns a [RoomJoinResult] containing both `sessionToken` and
-  /// `hostToken`.
+  /// `hostToken`. Optionally links to a Main Event room via [parentRoomCode].
   Future<RoomJoinResult> createRoom(
     Session session,
     String title,
-    String hostNickname,
-  ) async {
+    String hostNickname, {
+    String? parentRoomCode,
+  }) async {
     final cleanTitle = title.trim();
     final cleanNickname = hostNickname.trim();
+    final cleanParentCode = parentRoomCode?.trim();
     if (cleanTitle.isEmpty) {
       throw RoomException(
         message: 'Room title cannot be empty.',
@@ -34,6 +37,31 @@ class RoomEndpoint extends Endpoint {
         message: 'Host nickname cannot be empty.',
         code: 'invalid_input',
       );
+    }
+
+    String? validatedParentCode;
+    String? parentTitle;
+    if (cleanParentCode != null && cleanParentCode.isNotEmpty) {
+      if (!RegExp(r'^\d{4}$').hasMatch(cleanParentCode)) {
+        throw RoomException(
+          message: 'Main Room code must be 4 digits.',
+          code: 'invalid_input',
+        );
+      }
+      final parentRoom = await Room.db.findFirstRow(
+        session,
+        where: (t) =>
+            t.joinCode.equals(cleanParentCode) & t.state.notEquals('ended'),
+        orderBy: (t) => t.id.desc(),
+      );
+      if (parentRoom == null) {
+        throw RoomException(
+          message: 'No active Main Room found for code $cleanParentCode.',
+          code: 'not_found',
+        );
+      }
+      validatedParentCode = parentRoom.joinCode;
+      parentTitle = parentRoom.title;
     }
 
     final joinCode = await _generateUniqueJoinCode(session);
@@ -50,6 +78,7 @@ class RoomEndpoint extends Endpoint {
           title: cleanTitle,
           state: 'waiting',
           hostToken: hostToken,
+          parentRoomCode: validatedParentCode,
         ),
         transaction: tx,
       );
@@ -95,7 +124,60 @@ class RoomEndpoint extends Endpoint {
       role: 'host',
       nickname: cleanNickname,
       participantCount: 1,
+      parentRoomCode: createdRoom.parentRoomCode,
+      parentRoomTitle: parentTitle,
     );
+  }
+
+  Future<String?> _resolveParentTitle(
+    Session session,
+    String? parentRoomCode,
+  ) async {
+    if (parentRoomCode == null || parentRoomCode.isEmpty) return null;
+    final parent = await Room.db.findFirstRow(
+      session,
+      where: (t) => t.joinCode.equals(parentRoomCode),
+      orderBy: (t) => t.id.desc(),
+    );
+    return parent?.title;
+  }
+
+  /// Lists active Sub-Rooms linked to [mainJoinCode].
+  Future<List<RoomPreview>> listSubRooms(
+    Session session,
+    String mainJoinCode,
+  ) async {
+    final cleanCode = mainJoinCode.trim();
+    if (cleanCode.isEmpty) return const [];
+    final rooms = await Room.db.find(
+      session,
+      where: (t) =>
+          t.parentRoomCode.equals(cleanCode) & t.state.notEquals('ended'),
+      orderBy: (t) => t.id.desc(),
+    );
+    final previews = <RoomPreview>[];
+    for (final room in rooms) {
+      final host = await Participant.db.findFirstRow(
+        session,
+        where: (t) => t.roomId.equals(room.id!) & t.role.equals('host'),
+      );
+      final count = await Participant.db.count(
+        session,
+        where: (t) => t.roomId.equals(room.id!),
+      );
+      previews.add(
+        RoomPreview(
+          roomId: room.id!,
+          joinCode: room.joinCode,
+          title: room.title,
+          state: room.state,
+          hostName: host?.nickname ?? 'Host',
+          participantCount: count,
+          parentRoomCode: room.parentRoomCode,
+        ),
+      );
+    }
+    return previews;
   }
 
   /// Returns a public invitation preview for a non-ended room by [joinCode]
@@ -144,6 +226,8 @@ class RoomEndpoint extends Endpoint {
       where: (t) => t.roomId.equals(room.id!),
     );
 
+    final parentTitle = await _resolveParentTitle(session, room.parentRoomCode);
+
     return RoomPreview(
       roomId: room.id!,
       joinCode: room.joinCode,
@@ -151,6 +235,8 @@ class RoomEndpoint extends Endpoint {
       state: room.state,
       hostName: host?.nickname ?? 'Host',
       participantCount: count,
+      parentRoomCode: room.parentRoomCode,
+      parentRoomTitle: parentTitle,
     );
   }
 
@@ -226,6 +312,8 @@ class RoomEndpoint extends Endpoint {
       ),
     );
 
+    final parentTitle = await _resolveParentTitle(session, room.parentRoomCode);
+
     return RoomJoinResult(
       roomId: room.id!,
       participantId: participant.id,
@@ -237,6 +325,8 @@ class RoomEndpoint extends Endpoint {
       role: 'attendee',
       nickname: cleanNickname,
       participantCount: count,
+      parentRoomCode: room.parentRoomCode,
+      parentRoomTitle: parentTitle,
     );
   }
 
@@ -266,6 +356,8 @@ class RoomEndpoint extends Endpoint {
       where: (t) => t.roomId.equals(roomId),
     );
 
+    final parentTitle = await _resolveParentTitle(session, room.parentRoomCode);
+
     return RoomJoinResult(
       roomId: room.id!,
       participantId: participant.id,
@@ -277,6 +369,8 @@ class RoomEndpoint extends Endpoint {
       role: participant.role,
       nickname: participant.nickname,
       participantCount: count,
+      parentRoomCode: room.parentRoomCode,
+      parentRoomTitle: parentTitle,
     );
   }
 
@@ -369,6 +463,119 @@ class RoomEndpoint extends Endpoint {
       );
     }
 
+    return saved;
+  }
+
+  /// Reorders scenes in [roomId] according to [sceneIds] (host-only).
+  Future<List<Scene>> reorderScenes(
+    Session session,
+    int roomId,
+    String hostToken,
+    List<int> sceneIds,
+  ) async {
+    final room = await _requireHost(session, roomId, hostToken);
+    final existing = await Scene.db.find(
+      session,
+      where: (t) => t.roomId.equals(roomId),
+      orderBy: (t) => t.sortOrder.asc(),
+    );
+
+    final byId = {for (final s in existing) s.id!: s};
+    var order = 0;
+    await session.db.transaction((tx) async {
+      for (final id in sceneIds) {
+        final s = byId.remove(id);
+        if (s != null) {
+          await Scene.db.updateRow(
+            session,
+            s.copyWith(sortOrder: order++),
+            transaction: tx,
+          );
+        }
+      }
+      for (final remaining in byId.values) {
+        await Scene.db.updateRow(
+          session,
+          remaining.copyWith(sortOrder: order++),
+          transaction: tx,
+        );
+      }
+    });
+
+    final allScenes = await Scene.db.find(
+      session,
+      where: (t) => t.roomId.equals(roomId),
+      orderBy: (t) => t.sortOrder.asc(),
+    );
+
+    await session.messages.postMessage(
+      _roomChannel(roomId),
+      RoomEvent(
+        type: 'sceneUpdated',
+        roomState: room.state,
+        scenes: allScenes,
+      ),
+    );
+    return allScenes;
+  }
+
+  /// Uses Gemini AI (with a deterministic fallback) to generate and save a
+  /// validated interactive SYNC scene from a natural-language [prompt].
+  Future<Scene> generateSceneWithAi(
+    Session session,
+    int roomId,
+    String hostToken,
+    String prompt,
+  ) async {
+    final room = await _requireHost(session, roomId, hostToken);
+    final cleanPrompt = prompt.trim();
+    if (cleanPrompt.isEmpty) {
+      throw RoomException(
+        message: 'Prompt cannot be empty.',
+        code: 'invalid_input',
+      );
+    }
+
+    final existing = await Scene.db.find(
+      session,
+      where: (t) => t.roomId.equals(roomId),
+      orderBy: (t) => t.sortOrder.asc(),
+    );
+    final nextSortOrder = existing.isEmpty
+        ? 0
+        : existing.map((s) => s.sortOrder).reduce(max) + 1;
+
+    final apiKey = session.passwords['geminiApiKey'];
+    final generated = await SceneAiService.generateScene(
+      prompt: cleanPrompt,
+      apiKey: apiKey,
+    );
+
+    final saved = await Scene.db.insertRow(
+      session,
+      Scene(
+        roomId: roomId,
+        type: generated.type,
+        title: generated.title,
+        body: generated.body,
+        sortOrder: nextSortOrder,
+      ),
+    );
+
+    final allScenes = await Scene.db.find(
+      session,
+      where: (t) => t.roomId.equals(roomId),
+      orderBy: (t) => t.sortOrder.asc(),
+    );
+
+    await session.messages.postMessage(
+      _roomChannel(roomId),
+      RoomEvent(
+        type: 'sceneUpdated',
+        roomState: room.state,
+        scenes: allScenes,
+      ),
+    );
     return saved;
   }
 

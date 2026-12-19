@@ -1,12 +1,16 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:keynote_client/keynote_client.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:torch_light/torch_light.dart';
 
+import '../core/scene_theme_spec.dart';
 import '../core/sync_theme.dart';
 import '../core/wifi_connect_service.dart';
+import 'scene_embed.dart';
 
 /// Returns an icon and label pair for a [Scene.type].
 ({IconData icon, String label}) sceneMeta(String type) {
@@ -30,14 +34,22 @@ import '../core/wifi_connect_service.dart';
 
 /// Renders the active [Scene] matching the full-bleed reference layouts.
 class SceneView extends StatelessWidget {
-  const SceneView({super.key, required this.scene});
+  const SceneView({
+    super.key,
+    required this.scene,
+    this.onSwitchRoom,
+  });
 
   final Scene scene;
+  final Future<void> Function(String roomCode)? onSwitchRoom;
 
   @override
   Widget build(BuildContext context) {
     if (scene.type == 'schedule') {
-      return _ScheduleSceneView(scene: scene);
+      return _ScheduleSceneView(
+        scene: scene,
+        onSwitchRoom: onSwitchRoom,
+      );
     }
     if (scene.type == 'dynamic') {
       return _DynamicSceneView(scene: scene);
@@ -46,121 +58,318 @@ class SceneView extends StatelessWidget {
   }
 }
 
-class _DynamicSceneView extends StatelessWidget {
+/// Reusable staggered fade + upward slide animation for default text/cards.
+class _AnimatedReveal extends StatelessWidget {
+  const _AnimatedReveal({
+    required this.child,
+    this.delayMs = 0,
+  });
+
+  final Widget child;
+  final int delayMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final totalMs = 360 + delayMs;
+    final startFraction = delayMs / totalMs;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: totalMs),
+      curve: Interval(
+        startFraction.clamp(0.0, 0.8),
+        1.0,
+        curve: Curves.easeOutCubic,
+      ),
+      builder: (context, t, child) {
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, 14 * (1 - t)),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+class _DynamicSceneView extends StatefulWidget {
   const _DynamicSceneView({required this.scene});
 
   final Scene scene;
 
   @override
+  State<_DynamicSceneView> createState() => _DynamicSceneViewState();
+}
+
+class _DynamicSceneViewState extends State<_DynamicSceneView> {
+  bool _torchOn = false;
+
+  Future<void> _handleAction(String actionType) async {
+    if (actionType == 'vibrate_pulse') {
+      await HapticFeedback.heavyImpact();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            duration: Duration(seconds: 1),
+            content: Text('Crowd pulse sent!'),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (actionType == 'toggle_flashlight') {
+      final isMobile =
+          !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS);
+      if (isMobile) {
+        try {
+          if (_torchOn) {
+            await TorchLight.disableTorch();
+          } else {
+            await TorchLight.enableTorch();
+          }
+          if (mounted) setState(() => _torchOn = !_torchOn);
+          return;
+        } catch (_) {
+          // Fall through to full-screen bright white torch overlay.
+        }
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierColor: Colors.white,
+        builder: (dialogContext) => GestureDetector(
+          onTap: () => Navigator.pop(dialogContext),
+          child: const Material(
+            color: Colors.white,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.flash_on_rounded, size: 64, color: Colors.black),
+                  SizedBox(height: 12),
+                  Text(
+                    'CONCERT TORCH ON',
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  SizedBox(height: 6),
+                  Text(
+                    'Tap anywhere to turn off',
+                    style: TextStyle(color: Colors.black54, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     String kind = 'mini_app';
     String url = '';
-    String description = scene.body;
+    String model3dUrl = '';
+    String html = '';
+    String description = widget.scene.body;
+    String? customBadge;
+    String? actionType;
+    String? actionLabel;
+
+    final themeSpec = SceneThemeSpec.tryParseFromSceneBody(widget.scene.body);
+    final fgColor = themeSpec?.foreground ?? Colors.white;
+    final accentColor = themeSpec?.accent ?? Colors.white;
 
     try {
-      final decoded = jsonDecode(scene.body);
+      final decoded = jsonDecode(widget.scene.body);
       if (decoded is Map<String, dynamic>) {
         kind = (decoded['kind'] ?? 'mini_app').toString();
-        url = (decoded['url'] ?? '').toString();
-        description = (decoded['description'] ?? '').toString();
+        url = (decoded['url'] ?? '').toString().trim();
+        model3dUrl = (decoded['model3dUrl'] ?? '').toString().trim();
+        html = (decoded['html'] ?? '').toString().trim();
+        description = (decoded['description'] ?? '').toString().trim();
+        customBadge = decoded['badge']?.toString().trim();
+        if (kind == 'model3d' && model3dUrl.isEmpty && url.isNotEmpty) {
+          model3dUrl = url;
+        }
+        final action = decoded['action'];
+        if (action is Map) {
+          actionType = action['type']?.toString();
+          actionLabel = action['label']?.toString();
+        }
       }
     } catch (_) {
       // Fallback to raw body text if not JSON.
     }
 
-    final (icon, badge) = switch (kind) {
-      'model3d' => (Icons.view_in_ar_rounded, '3D FLOOR PLAN / MODEL'),
+    final (icon, defaultBadge) = switch (kind) {
+      'model3d' => (Icons.view_in_ar_rounded, '3D MODEL'),
       'video' => (Icons.play_circle_fill_rounded, 'VIDEO STREAM'),
+      'custom' => (Icons.auto_awesome_rounded, 'CUSTOM SCENE'),
       _ => (Icons.extension_rounded, 'INTERACTIVE MINI-APP'),
     };
+    final badge = (customBadge != null && customBadge.isNotEmpty)
+        ? customBadge
+        : defaultBadge;
+
+    final has3d = model3dUrl.isNotEmpty;
+    final hasHtml = html.isNotEmpty;
+    final hasEmbedUrl = !has3d && !hasHtml && url.isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SyncStatusPill(label: badge, showDot: true),
-        ),
-        const SizedBox(height: 14),
-        Text(
-          scene.title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 30,
-            fontWeight: FontWeight.w700,
-            height: 1.18,
-            letterSpacing: -0.3,
+        _AnimatedReveal(
+          delayMs: 0,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SyncStatusPill(
+              label: badge,
+              showDot: true,
+              dotColor: accentColor,
+            ),
           ),
         ),
-        const SizedBox(height: 20),
-        SyncGlassCard(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: Colors.white.withValues(alpha: 0.14),
-                    foregroundColor: Colors.white,
-                    child: Icon(icon),
+        const SizedBox(height: 14),
+        _AnimatedReveal(
+          delayMs: 80,
+          child: Text(
+            widget.scene.title,
+            style: TextStyle(
+              color: fgColor,
+              fontSize: 30,
+              fontWeight: FontWeight.w800,
+              height: 1.18,
+              letterSpacing: -0.3,
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _AnimatedReveal(
+          delayMs: 160,
+          child: SyncGlassCard(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (has3d) ...[
+                  SandboxedSceneEmbed(
+                    html: buildModelViewerHtml(model3dUrl),
+                    height: 260,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      url.isNotEmpty ? url : 'Interactive Experience',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
+                  const SizedBox(height: 14),
+                ] else if (hasHtml) ...[
+                  SandboxedSceneEmbed(html: html, height: 260),
+                  const SizedBox(height: 14),
+                ] else if (hasEmbedUrl) ...[
+                  SandboxedSceneEmbed(url: url, height: 240),
+                  const SizedBox(height: 14),
+                ] else
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: accentColor.withValues(alpha: 0.2),
+                        foregroundColor: accentColor,
+                        child: Icon(icon),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          badge,
+                          style: TextStyle(
+                            color: fgColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                if (description.isNotEmpty) ...[
+                  if (!has3d && !hasHtml && !hasEmbedUrl)
+                    const SizedBox(height: 12),
+                  Text(
+                    description,
+                    style: TextStyle(
+                      color: fgColor.withValues(alpha: 0.85),
+                      fontSize: 15,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+                if (actionType != null && actionType.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => _handleAction(actionType!),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accentColor,
+                        foregroundColor: accentColor.computeLuminance() > 0.5
+                            ? Colors.black
+                            : Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      icon: Icon(
+                        actionType == 'toggle_flashlight'
+                            ? (_torchOn
+                                  ? Icons.flashlight_off_rounded
+                                  : Icons.flash_on_rounded)
+                            : Icons.vibration_rounded,
+                      ),
+                      label: Text(
+                        actionType == 'toggle_flashlight' && _torchOn
+                            ? 'Turn Off Flashlight'
+                            : (actionLabel ?? 'Activate'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                   ),
                 ],
-              ),
-              if (description.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Text(
-                  description,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 15,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-              if (url.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: url));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Resource link copied!'),
+                if (url.isNotEmpty && !has3d) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: url));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Resource link copied!'),
+                          ),
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: fgColor,
+                        side: BorderSide(color: fgColor.withValues(alpha: 0.3)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                      );
-                    },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
                       ),
-                    ),
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                    label: const Text(
-                      'Copy / Open Link',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                      label: const Text('Copy Resource Link'),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
@@ -185,24 +394,30 @@ class _WelcomeSceneView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          sceneMeta(scene.type).label,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.7),
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.4,
+        _AnimatedReveal(
+          delayMs: 0,
+          child: Text(
+            sceneMeta(scene.type).label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.4,
+            ),
           ),
         ),
         const SizedBox(height: 10),
-        Text(
-          scene.title,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 30,
-            fontWeight: FontWeight.w700,
-            height: 1.18,
-            letterSpacing: -0.3,
+        _AnimatedReveal(
+          delayMs: 80,
+          child: Text(
+            scene.title,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 30,
+              fontWeight: FontWeight.w700,
+              height: 1.18,
+              letterSpacing: -0.3,
+            ),
           ),
         ),
         const SizedBox(height: 24),
@@ -279,9 +494,13 @@ class _WelcomeSceneView extends StatelessWidget {
 }
 
 class _ScheduleSceneView extends StatefulWidget {
-  const _ScheduleSceneView({required this.scene});
+  const _ScheduleSceneView({
+    required this.scene,
+    this.onSwitchRoom,
+  });
 
   final Scene scene;
+  final Future<void> Function(String roomCode)? onSwitchRoom;
 
   @override
   State<_ScheduleSceneView> createState() => _ScheduleSceneViewState();
@@ -408,7 +627,9 @@ class _ScheduleSceneViewState extends State<_ScheduleSceneView> {
             },
             icon: const Icon(Icons.copy_rounded, size: 16),
             label: Text(
-              password != null && password.isNotEmpty ? 'Copy Pass' : 'Copy SSID',
+              password != null && password.isNotEmpty
+                  ? 'Copy Pass'
+                  : 'Copy SSID',
             ),
           ),
           FilledButton(
@@ -625,17 +846,38 @@ class _ScheduleSceneViewState extends State<_ScheduleSceneView> {
                     runSpacing: 8,
                     children: [
                       FilledButton(
-                        onPressed: wifi.nextWifiSsid == null
+                        onPressed:
+                            (wifi.nextWifiSsid == null &&
+                                wifi.nextRoomCode == null)
                             ? null
-                            : () => _showWifiConnectDialog(
-                                  context,
-                                  title:
-                                      'Switch to ${wifi.nextRoomName ?? 'Next Room'}',
-                                  ssid: wifi.nextWifiSsid!,
-                                  password: wifi.nextWifiPassword,
-                                  roomCode: wifi.nextRoomCode,
-                                  isHandoff: true,
-                                ),
+                            : () async {
+                                if (wifi.nextRoomCode != null &&
+                                    widget.onSwitchRoom != null) {
+                                  await widget.onSwitchRoom!(
+                                    wifi.nextRoomCode!,
+                                  );
+                                }
+                                if (wifi.nextWifiSsid != null &&
+                                    context.mounted) {
+                                  final outcome =
+                                      await WifiConnectService.requestConnect(
+                                        ssid: wifi.nextWifiSsid!,
+                                        password: wifi.nextWifiPassword,
+                                      );
+                                  if (outcome != WifiConnectOutcome.connected &&
+                                      context.mounted) {
+                                    _showWifiConnectDialog(
+                                      context,
+                                      title:
+                                          'Switch to ${wifi.nextRoomName ?? 'Next Room'}',
+                                      ssid: wifi.nextWifiSsid!,
+                                      password: wifi.nextWifiPassword,
+                                      roomCode: wifi.nextRoomCode,
+                                      isHandoff: true,
+                                    );
+                                  }
+                                }
+                              },
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white,
                           foregroundColor: Colors.black,

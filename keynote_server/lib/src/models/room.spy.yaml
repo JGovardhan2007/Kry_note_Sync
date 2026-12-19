@@ -6,6 +6,7 @@ fields:
   state: String, default='waiting'
   hostToken: String
   activeSceneId: int?
+  parentRoomCode: String?
   checkInToken: String?
   checkInExpiresAt: DateTime?
   createdAt: DateTime, default=now

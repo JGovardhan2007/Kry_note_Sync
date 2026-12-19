@@ -11,6 +11,7 @@
 // ignore_for_file: dead_code, unnecessary_type_check
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:keynote_server/src/generated/room_preview.dart' as _igy1n8m0;
 import 'package:keynote_server/src/generated/scene.dart' as _i09at1lx;
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
@@ -98,7 +99,9 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iu02lb2b.MicRequest>?>,
           _is.getType<List<_ibdmqsn3.PollSummary>>,
           _is.getType<List<String>>,
+          _is.getType<List<_igy1n8m0.RoomPreview>>,
           _is.getType<List<_i09at1lx.Scene>>,
+          _is.getType<List<int>>,
         ],
         modules: const [
           _iais.Protocol.new,
@@ -516,6 +519,12 @@ class Protocol extends _is.DatabaseSerializationManager
           dartType: 'int?',
         ),
         _isp.ColumnDefinition(
+          name: 'parentRoomCode',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
           name: 'checkInToken',
           columnType: _isp.ColumnType.text,
           isNullable: true,
@@ -800,9 +809,18 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == List<String>) {
       return (data as List).map((e) => deserialize<String>(e)).toList() as T;
     }
+    if (t == List<_igy1n8m0.RoomPreview>) {
+      return (data as List)
+              .map((e) => deserialize<_igy1n8m0.RoomPreview>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i09at1lx.Scene>) {
       return (data as List).map((e) => deserialize<_i09at1lx.Scene>(e)).toList()
           as T;
+    }
+    if (t == List<int>) {
+      return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
     final modules = deserializationMetadata.modulesForDeserialization(
       t,

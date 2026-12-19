@@ -12,6 +12,7 @@ extension type _JsNotification._(JSObject _) implements JSObject {
     JSString title, [
     _JsNotificationOptions options,
   ]);
+  external set onclick(JSFunction? handler);
 }
 
 extension type _JsNotificationOptions._(JSObject _) implements JSObject {
@@ -33,14 +34,23 @@ Future<bool> requestNotificationPermission() async {
   }
 }
 
-void showSystemNotification(String title, String body) {
+void showSystemNotification(
+  String title,
+  String body, {
+  void Function()? onTap,
+}) {
   if (!isNotificationSupported()) return;
   try {
     if (_notificationPermission.toDart == 'granted') {
-      _JsNotification(
+      final notification = _JsNotification(
         title.toJS,
         _JsNotificationOptions(body: body.toJS),
       );
+      if (onTap != null) {
+        notification.onclick = ((JSAny? _) {
+          onTap();
+        }).toJS;
+      }
     }
   } catch (_) {}
 }

@@ -1064,8 +1064,9 @@ class _RoomEndpoint {
   _ida.Future<_idomjf5v.RoomJoinResult> createRoom(
     _ist.TestSessionBuilder sessionBuilder,
     String title,
-    String hostNickname,
-  ) async {
+    String hostNickname, {
+    String? parentRoomCode,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -1080,6 +1081,7 @@ class _RoomEndpoint {
           parameters: _ist.testObjectToJson({
             'title': title,
             'hostNickname': hostNickname,
+            'parentRoomCode': parentRoomCode,
           }),
           serializationManager: _serializationManager,
         );
@@ -1089,6 +1091,37 @@ class _RoomEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_idomjf5v.RoomJoinResult>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_igy1n8m0.RoomPreview>> listSubRooms(
+    _ist.TestSessionBuilder sessionBuilder,
+    String mainJoinCode,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'listSubRooms',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'listSubRooms',
+          parameters: _ist.testObjectToJson({'mainJoinCode': mainJoinCode}),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_igy1n8m0.RoomPreview>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -1253,6 +1286,80 @@ class _RoomEndpoint {
             'roomId': roomId,
             'hostToken': hostToken,
             'scene': scene,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i09at1lx.Scene>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<List<_i09at1lx.Scene>> reorderScenes(
+    _ist.TestSessionBuilder sessionBuilder,
+    int roomId,
+    String hostToken,
+    List<int> sceneIds,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'reorderScenes',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'reorderScenes',
+          parameters: _ist.testObjectToJson({
+            'roomId': roomId,
+            'hostToken': hostToken,
+            'sceneIds': sceneIds,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<List<_i09at1lx.Scene>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i09at1lx.Scene> generateSceneWithAi(
+    _ist.TestSessionBuilder sessionBuilder,
+    int roomId,
+    String hostToken,
+    String prompt,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'room',
+            method: 'generateSceneWithAi',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'room',
+          methodName: 'generateSceneWithAi',
+          parameters: _ist.testObjectToJson({
+            'roomId': roomId,
+            'hostToken': hostToken,
+            'prompt': prompt,
           }),
           serializationManager: _serializationManager,
         );

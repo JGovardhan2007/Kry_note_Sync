@@ -144,14 +144,39 @@ enum WifiConnectOutcome {
   connected,
 }
 
-/// Platform-safe Wi-Fi connection helper for SYNC.
+enum WifiRangeStatus {
+  inRange,
+  weakSignal,
+  outOfRange,
+}
+
+class WifiSignalReading {
+  const WifiSignalReading({
+    required this.rssi,
+    this.ssid,
+    this.isSimulated = false,
+  });
+
+  final int rssi;
+  final String? ssid;
+  final bool isSimulated;
+
+  WifiRangeStatus get status {
+    if (rssi >= -68) return WifiRangeStatus.inRange;
+    if (rssi >= -80) return WifiRangeStatus.weakSignal;
+    return WifiRangeStatus.outOfRange;
+  }
+}
+
+/// Platform-safe Wi-Fi connection and RSSI helper for SYNC.
 ///
-/// Android native 1-tap connect can be wired to `wifi_iot`
-/// (`WifiNetworkSpecifier`) without changing any calling UI widgets.
-/// On iOS and Web, SYNC gracefully presents the OS-native Wi-Fi QR code
-/// and 1-tap password copy.
+/// On Android, delegates to `MethodChannel('sync/wifi')` when a native
+/// handler (`WifiNetworkSpecifier` / `WifiManager`) is registered, and
+/// gracefully falls back to OS-native Wi-Fi QR + 1-tap password copy on Web/iOS.
 class WifiConnectService {
   const WifiConnectService._();
+
+  static const MethodChannel _channel = MethodChannel('sync/wifi');
 
   static bool get supportsNativeAutoPrompt =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -164,13 +189,44 @@ class WifiConnectService {
     return WifiConnectOutcome.copiedPassword;
   }
 
-  /// Placeholder hook ready for Android `wifi_iot` (`WiFiForIoTPlugin.connect`).
-  /// Returns [WifiConnectOutcome.qrFallbackRequired] until the native plugin
-  /// is added to `pubspec.yaml` and tested on a physical Android device.
   static Future<WifiConnectOutcome> requestConnect({
     required String ssid,
     String? password,
   }) async {
+    if (!supportsNativeAutoPrompt) {
+      return WifiConnectOutcome.qrFallbackRequired;
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>('connectToWifi', {
+        'ssid': ssid,
+        'password': password ?? '',
+      });
+      if (ok == true) return WifiConnectOutcome.connected;
+    } on MissingPluginException {
+      // Native Android Wi-Fi handler not registered; fall back to QR/copy.
+    } catch (_) {
+      // Fall back cleanly to QR/copy.
+    }
     return WifiConnectOutcome.qrFallbackRequired;
+  }
+
+  static Future<WifiSignalReading?> getNativeSignalInfo() async {
+    if (!supportsNativeAutoPrompt) return null;
+    try {
+      final map = await _channel.invokeMapMethod<String, dynamic>(
+        'getSignalInfo',
+      );
+      if (map == null) return null;
+      final rssi = map['rssi'] as int?;
+      if (rssi == null) return null;
+      return WifiSignalReading(
+        rssi: rssi,
+        ssid: map['ssid'] as String?,
+      );
+    } on MissingPluginException {
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 }

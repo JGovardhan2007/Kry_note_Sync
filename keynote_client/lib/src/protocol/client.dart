@@ -545,18 +545,28 @@ class EndpointRoom extends _isc.EndpointRef {
 
   /// Creates a new Sync room in the `waiting` state, seeds default scenes,
   /// and returns a [RoomJoinResult] containing both `sessionToken` and
-  /// `hostToken`.
+  /// `hostToken`. Optionally links to a Main Event room via [parentRoomCode].
   _ida.Future<_ihewmpjf.RoomJoinResult> createRoom(
     String title,
-    String hostNickname,
-  ) => caller.callServerEndpoint<_ihewmpjf.RoomJoinResult>(
+    String hostNickname, {
+    String? parentRoomCode,
+  }) => caller.callServerEndpoint<_ihewmpjf.RoomJoinResult>(
     'room',
     'createRoom',
     {
       'title': title,
       'hostNickname': hostNickname,
+      'parentRoomCode': parentRoomCode,
     },
   );
+
+  /// Lists active Sub-Rooms linked to [mainJoinCode].
+  _ida.Future<List<_iyn7r0k1.RoomPreview>> listSubRooms(String mainJoinCode) =>
+      caller.callServerEndpoint<List<_iyn7r0k1.RoomPreview>>(
+        'room',
+        'listSubRooms',
+        {'mainJoinCode': mainJoinCode},
+      );
 
   /// Returns a public invitation preview for a non-ended room by [joinCode]
   /// without adding a participant yet (used for Accept / Decline invitation).
@@ -620,6 +630,37 @@ class EndpointRoom extends _isc.EndpointRef {
       'roomId': roomId,
       'hostToken': hostToken,
       'scene': scene,
+    },
+  );
+
+  /// Reorders scenes in [roomId] according to [sceneIds] (host-only).
+  _ida.Future<List<_i6lcwwlq.Scene>> reorderScenes(
+    int roomId,
+    String hostToken,
+    List<int> sceneIds,
+  ) => caller.callServerEndpoint<List<_i6lcwwlq.Scene>>(
+    'room',
+    'reorderScenes',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'sceneIds': sceneIds,
+    },
+  );
+
+  /// Uses Gemini AI (with a deterministic fallback) to generate and save a
+  /// validated interactive SYNC scene from a natural-language [prompt].
+  _ida.Future<_i6lcwwlq.Scene> generateSceneWithAi(
+    int roomId,
+    String hostToken,
+    String prompt,
+  ) => caller.callServerEndpoint<_i6lcwwlq.Scene>(
+    'room',
+    'generateSceneWithAi',
+    {
+      'roomId': roomId,
+      'hostToken': hostToken,
+      'prompt': prompt,
     },
   );
 

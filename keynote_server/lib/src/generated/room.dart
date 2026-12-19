@@ -21,6 +21,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? state,
     required this.hostToken,
     this.activeSceneId,
+    this.parentRoomCode,
     this.checkInToken,
     this.checkInExpiresAt,
     DateTime? createdAt,
@@ -35,6 +36,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? state,
     required String hostToken,
     int? activeSceneId,
+    String? parentRoomCode,
     String? checkInToken,
     DateTime? checkInExpiresAt,
     DateTime? createdAt,
@@ -49,6 +51,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
       state: jsonSerialization['state'] as String?,
       hostToken: jsonSerialization['hostToken'] as String,
       activeSceneId: jsonSerialization['activeSceneId'] as int?,
+      parentRoomCode: jsonSerialization['parentRoomCode'] as String?,
       checkInToken: jsonSerialization['checkInToken'] as String?,
       checkInExpiresAt: jsonSerialization['checkInExpiresAt'] == null
           ? null
@@ -81,6 +84,8 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   int? activeSceneId;
 
+  String? parentRoomCode;
+
   String? checkInToken;
 
   DateTime? checkInExpiresAt;
@@ -102,6 +107,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
     String? state,
     String? hostToken,
     int? activeSceneId,
+    String? parentRoomCode,
     String? checkInToken,
     DateTime? checkInExpiresAt = const _is.$UndefinedDateTime(),
     DateTime? createdAt,
@@ -117,6 +123,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'state': state,
       'hostToken': hostToken,
       if (activeSceneId != null) 'activeSceneId': activeSceneId,
+      if (parentRoomCode != null) 'parentRoomCode': parentRoomCode,
       if (checkInToken != null) 'checkInToken': checkInToken,
       if (checkInExpiresAt != null)
         'checkInExpiresAt': checkInExpiresAt?.toJson(),
@@ -135,6 +142,7 @@ abstract class Room implements _is.TableRow<int?>, _is.ProtocolSerialization {
       'state': state,
       'hostToken': hostToken,
       if (activeSceneId != null) 'activeSceneId': activeSceneId,
+      if (parentRoomCode != null) 'parentRoomCode': parentRoomCode,
       if (checkInToken != null) 'checkInToken': checkInToken,
       if (checkInExpiresAt != null)
         'checkInExpiresAt': checkInExpiresAt?.toJson(),
@@ -181,6 +189,7 @@ class _RoomImpl extends Room {
     String? state,
     required String hostToken,
     int? activeSceneId,
+    String? parentRoomCode,
     String? checkInToken,
     DateTime? checkInExpiresAt,
     DateTime? createdAt,
@@ -192,6 +201,7 @@ class _RoomImpl extends Room {
          state: state,
          hostToken: hostToken,
          activeSceneId: activeSceneId,
+         parentRoomCode: parentRoomCode,
          checkInToken: checkInToken,
          checkInExpiresAt: checkInExpiresAt,
          createdAt: createdAt,
@@ -209,6 +219,7 @@ class _RoomImpl extends Room {
     String? state,
     String? hostToken,
     Object? activeSceneId = _Undefined,
+    Object? parentRoomCode = _Undefined,
     Object? checkInToken = _Undefined,
     DateTime? checkInExpiresAt = const _is.$UndefinedDateTime(),
     DateTime? createdAt,
@@ -221,6 +232,9 @@ class _RoomImpl extends Room {
       state: state ?? this.state,
       hostToken: hostToken ?? this.hostToken,
       activeSceneId: activeSceneId is int? ? activeSceneId : this.activeSceneId,
+      parentRoomCode: parentRoomCode is String?
+          ? parentRoomCode
+          : this.parentRoomCode,
       checkInToken: checkInToken is String? ? checkInToken : this.checkInToken,
       checkInExpiresAt: checkInExpiresAt is _is.UndefinedSentinel
           ? this.checkInExpiresAt
@@ -258,6 +272,12 @@ class RoomUpdateTable extends _is.UpdateTable<RoomTable> {
     table.activeSceneId,
     value,
   );
+
+  _is.ColumnValue<String, String> parentRoomCode(String? value) =>
+      _is.ColumnValue(
+        table.parentRoomCode,
+        value,
+      );
 
   _is.ColumnValue<String, String> checkInToken(String? value) =>
       _is.ColumnValue(
@@ -308,6 +328,10 @@ class RoomTable extends _is.Table<int?> {
       'activeSceneId',
       this,
     );
+    parentRoomCode = _is.ColumnString(
+      'parentRoomCode',
+      this,
+    );
     checkInToken = _is.ColumnString(
       'checkInToken',
       this,
@@ -339,6 +363,8 @@ class RoomTable extends _is.Table<int?> {
 
   late final _is.ColumnInt activeSceneId;
 
+  late final _is.ColumnString parentRoomCode;
+
   late final _is.ColumnString checkInToken;
 
   late final _is.ColumnDateTime checkInExpiresAt;
@@ -355,6 +381,7 @@ class RoomTable extends _is.Table<int?> {
     state,
     hostToken,
     activeSceneId,
+    parentRoomCode,
     checkInToken,
     checkInExpiresAt,
     createdAt,

@@ -6,3 +6,5 @@ fields:
   state: String
   hostName: String
   participantCount: int
+  parentRoomCode: String?
+  parentRoomTitle: String?

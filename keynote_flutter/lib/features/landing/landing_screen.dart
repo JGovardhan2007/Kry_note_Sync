@@ -25,6 +25,7 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
   final _attendeeNicknameController = TextEditingController();
   final _roomTitleController = TextEditingController();
   final _hostNicknameController = TextEditingController();
+  final _parentRoomCodeController = TextEditingController();
 
   RoomPreview? _invitation;
   String? _localError;
@@ -50,6 +51,7 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
     _attendeeNicknameController.dispose();
     _roomTitleController.dispose();
     _hostNicknameController.dispose();
+    _parentRoomCodeController.dispose();
     super.dispose();
   }
 
@@ -329,15 +331,41 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _parentRoomCodeController,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                counterText: '',
+                labelText: 'Main Room Code (optional, for Sub-Rooms)',
+                labelStyle: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.7),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: Color(0xFFE85A1B)),
+                ),
+              ),
+            ),
             const SizedBox(height: 18),
             FilledButton(
               onPressed: () {
+                final parentCode = _parentRoomCodeController.text.trim();
                 Navigator.pop(sheetContext);
                 ref
                     .read(roomSessionProvider.notifier)
                     .createRoom(
                       title: _roomTitleController.text,
                       hostNickname: _hostNicknameController.text,
+                      parentRoomCode: parentCode.isEmpty ? null : parentCode,
                     );
               },
               style: FilledButton.styleFrom(
@@ -599,6 +627,17 @@ class _LandingScreenState extends ConsumerState<LandingScreen> {
                       fontSize: 14,
                     ),
                   ),
+                  if (invite.parentRoomCode != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Sub-Room of ${invite.parentRoomTitle ?? 'Main Room'} (#${invite.parentRoomCode})',
+                      style: const TextStyle(
+                        color: Color(0xFF9E8CFF),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   if (errorMessage != null) ...[
                     Text(
