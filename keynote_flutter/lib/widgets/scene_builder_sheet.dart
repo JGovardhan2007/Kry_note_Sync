@@ -1,12 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:keynote_client/keynote_client.dart';
 
 import '../client.dart';
 import '../core/scene_theme_spec.dart';
 import '../core/wayfinding/guided_wayfinding.dart';
 import '../core/wayfinding/venue_graph.dart';
+import 'wayfinding_view.dart';
 
 /// Custom dark-glass Scene Builder bottom sheet with "Design It Yourself"
 /// and "Make It with AI" modes.
@@ -246,6 +248,34 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     }
     if (_rows.isEmpty) {
       _rows.add((TextEditingController(), TextEditingController()));
+    }
+  }
+
+  Future<void> _pickStepImage() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1200,
+        imageQuality: 78,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final mime = picked.name.toLowerCase().endsWith('.png')
+          ? 'image/png'
+          : 'image/jpeg';
+      final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+      if (mounted) {
+        setState(() {
+          _stepImageCtrl.text = dataUri;
+          _commitCurrentGuidedStep();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not pick image: $e')),
+        );
+      }
     }
   }
 
@@ -531,6 +561,8 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                   ),
                 ),
               ] else ...[
+                _buildLiveScenePreview(),
+                const SizedBox(height: 16),
                 _PillSelector(
                   scrollable: true,
                   items: const [
@@ -553,6 +585,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                   label: 'HEADLINE',
                   controller: _titleCtrl,
                   hint: 'e.g. Main Hall, Floor 2',
+                  onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 16),
                 _buildThemeAndFontSection(),
@@ -946,10 +979,52 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
           hint: 'e.g. Nav 1 • Campus Top View',
         ),
         const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _pickStepImage,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.12),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.upload_file_rounded, size: 18),
+                label: Text(
+                  _stepImageCtrl.text.trim().isNotEmpty
+                      ? 'Replace Map / Floor Plan Image'
+                      : 'Upload Map / Floor Plan Image',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+            if (_stepImageCtrl.text.trim().isNotEmpty) ...[
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: 'Remove Image',
+                onPressed: () {
+                  setState(() {
+                    _stepImageCtrl.clear();
+                    _commitCurrentGuidedStep();
+                  });
+                },
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Colors.redAccent,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 8),
         _GlassInput(
-          label: 'MAP / FLOOR PLAN IMAGE URL (OPTIONAL)',
+          label: 'OR PASTE IMAGE URL (OPTIONAL)',
           controller: _stepImageCtrl,
-          hint: 'https://... (top view or floor plan PNG/JPG)',
+          hint: 'https://... (leave blank if uploaded above)',
+          onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 10),
         Text(
@@ -997,11 +1072,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                     fit: StackFit.expand,
                     children: [
                       if (_stepImageCtrl.text.trim().isNotEmpty)
-                        Image.network(
-                          _stepImageCtrl.text.trim(),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
+                        buildWayfindingMapImage(_stepImageCtrl.text),
                       CustomPaint(
                         painter: _DrawPathPreviewPainter(
                           points: activeStep.points,
@@ -1093,6 +1164,127 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildLiveScenePreview() {
+    final fg = _selectedTheme.foreground;
+    final title = _titleCtrl.text.trim().isEmpty
+        ? 'Your Scene Headline'
+        : _titleCtrl.text.trim();
+    final badge = _badgeCtrl.text.trim().isNotEmpty
+        ? _badgeCtrl.text.trim().toUpperCase()
+        : switch (_selectedType) {
+            'schedule' => 'WI-FI & SCHEDULE',
+            'alert' => 'NOTICE',
+            'wayfinding' => 'WAYFINDING',
+            'dynamic' => 'CUSTOM',
+            _ => 'ARRIVAL',
+          };
+
+    final bodyPreview = _selectedType == 'dynamic'
+        ? (_descCtrl.text.trim().isEmpty
+              ? 'Live preview of your custom scene theme, colors, and font.'
+              : _descCtrl.text.trim())
+        : _selectedType == 'wayfinding'
+        ? (_stepInstructionCtrl.text.trim().isEmpty
+              ? 'Interactive 2.5D/3D step-by-step map navigation.'
+              : _stepInstructionCtrl.text.trim())
+        : _rows
+              .map((r) => [r.$1.text.trim(), r.$2.text.trim()])
+              .where((p) => p[0].isNotEmpty || p[1].isNotEmpty)
+              .map((p) => p.where((s) => s.isNotEmpty).join(': '))
+              .take(2)
+              .join(' • ');
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: _selectedTheme.gradient,
+        border: Border.all(
+          color: _selectedTheme.accent.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _selectedTheme.accent,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'LIVE PREVIEW • $badge',
+                style: _selectedTheme.applyFont(
+                  TextStyle(
+                    color: fg.withValues(alpha: 0.72),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _selectedTheme.applyFont(
+              TextStyle(
+                color: fg,
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          if (bodyPreview.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              bodyPreview,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _selectedTheme.applyFont(
+                TextStyle(
+                  color: fg.withValues(alpha: 0.78),
+                  fontSize: 12.5,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+          if (_selectedType == 'dynamic' && _actionType != 'none') ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: _selectedTheme.accent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                _actionType == 'toggle_flashlight'
+                    ? 'Turn On Flashlight'
+                    : 'Send Crowd Pulse',
+                style: TextStyle(
+                  color: _selectedTheme.accent.computeLuminance() > 0.5
+                      ? Colors.black
+                      : Colors.white,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1344,12 +1536,14 @@ class _GlassInput extends StatelessWidget {
     required this.controller,
     required this.hint,
     this.maxLines = 1,
+    this.onChanged,
   });
 
   final String? label;
   final TextEditingController controller;
   final String hint;
   final int maxLines;
+  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1378,6 +1572,7 @@ class _GlassInput extends StatelessWidget {
           child: TextField(
             controller: controller,
             maxLines: maxLines,
+            onChanged: onChanged,
             style: const TextStyle(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
               hintText: hint,

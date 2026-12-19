@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,32 @@ import '../core/wayfinding/gps_tracker.dart';
 import '../core/wayfinding/guided_wayfinding.dart';
 import '../core/wayfinding/venue_graph.dart';
 import '../core/wayfinding/wayfinding_planner.dart';
+
+/// Renders either a `data:image/...;base64,...` uploaded image or a network URL.
+Widget buildWayfindingMapImage(String src) {
+  final clean = src.trim();
+  if (clean.isEmpty) return const SizedBox.shrink();
+  if (clean.startsWith('data:image')) {
+    final commaIdx = clean.indexOf(',');
+    if (commaIdx > 0 && commaIdx + 1 < clean.length) {
+      try {
+        final bytes = base64Decode(clean.substring(commaIdx + 1));
+        return Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        );
+      } catch (_) {
+        return const SizedBox.shrink();
+      }
+    }
+  }
+  return Image.network(
+    clean,
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+  );
+}
 
 /// Interactive, self-planning outdoor + multi-floor indoor wayfinding view
 /// driven dynamically by a [VenueConfig] stored in [Scene.body].
@@ -1424,11 +1451,8 @@ class _Guided3DWayfindingViewState extends State<_Guided3DWayfindingView>
                                       fit: StackFit.expand,
                                       children: [
                                         if (step.imageUrl.trim().isNotEmpty)
-                                          Image.network(
-                                            step.imageUrl.trim(),
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, _, _) =>
-                                                const SizedBox.shrink(),
+                                          buildWayfindingMapImage(
+                                            step.imageUrl,
                                           ),
                                         CustomPaint(
                                           painter: _GuidedPathPainter(
