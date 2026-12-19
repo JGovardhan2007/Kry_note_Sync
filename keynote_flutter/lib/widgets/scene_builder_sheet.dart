@@ -5,7 +5,6 @@ import 'package:keynote_client/keynote_client.dart';
 
 import '../client.dart';
 import '../core/scene_theme_spec.dart';
-import '../core/sync_theme.dart';
 import '../core/wayfinding/venue_graph.dart';
 
 /// Custom dark-glass Scene Builder bottom sheet with "Design It Yourself"
@@ -218,43 +217,6 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     }
   }
 
-  void _applyPreset(String preset) {
-    setState(() {
-      switch (preset) {
-        case 'arrival':
-          _selectedType = 'welcome';
-          _titleCtrl.text = widget.roomTitle;
-          _resetRowsFromPairs([
-            ('Entrance', 'Main Lobby, Gate 1'),
-            ('Seating', 'Power strips near front rows'),
-            ('Up Next', 'Starting shortly'),
-          ]);
-        case 'schedule':
-          _selectedType = 'schedule';
-          _titleCtrl.text = 'Schedule';
-          _wifiCtrl.text = 'EventGuest_5G';
-          _passCtrl.text = 'Sync2026!';
-          _resetRowsFromPairs([
-            ('2:00 PM', 'Opening Keynote'),
-            ('3:00 PM', 'Live Demo & Q&A'),
-            ('4:00 PM', 'Wrap-up'),
-          ]);
-        case 'break':
-          _selectedType = 'alert';
-          _titleCtrl.text = 'Short Break';
-          _resetRowsFromPairs([
-            ('Location', 'Courtyard'),
-            ('Resumes', 'In 15 minutes'),
-          ]);
-        case 'dynamic':
-          _selectedType = 'dynamic';
-          _titleCtrl.text = 'Interactive Experience';
-          _dynamicKind = 'model3d';
-          _descCtrl.text = 'Explore the venue floor plan in 3D.';
-      }
-    });
-  }
-
   Future<void> _generateWithAi() async {
     final prompt = _aiPromptCtrl.text.trim();
     if (prompt.isEmpty || widget.hostToken == null) return;
@@ -408,43 +370,6 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                     ),
                   ),
                   const Spacer(),
-                  if (widget.existing == null)
-                    PopupMenuButton<String>(
-                      onSelected: _applyPreset,
-                      color: const Color(0xFF1D1A26),
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: 'arrival',
-                          child: Text(
-                            'Arrival Info',
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'schedule',
-                          child: Text(
-                            'Wi-Fi & Schedule',
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'break',
-                          child: Text(
-                            'Break Notice',
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'dynamic',
-                          child: Text(
-                            '3D / Interactive',
-                            style: TextStyle(color: Colors.white),
-                          ),
-                        ),
-                      ],
-                      child: const SyncStatusPill(label: 'Templates'),
-                    ),
-                  const SizedBox(width: 6),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(
@@ -539,12 +464,13 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                 ),
               ] else ...[
                 _PillSelector(
+                  scrollable: true,
                   items: const [
                     ('welcome', 'Info'),
                     ('schedule', 'Schedule'),
                     ('alert', 'Notice'),
                     ('wayfinding', 'Wayfinding'),
-                    ('dynamic', 'Custom / 3D / HTML'),
+                    ('dynamic', 'Custom'),
                   ],
                   selected: _selectedType,
                   onSelect: (v) => setState(() {
@@ -638,47 +564,54 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                     },
                   ),
                 ] else if (_selectedType == 'dynamic') ...[
-                  _PillSelector(
-                    items: const [
-                      ('custom', 'Themed'),
-                      ('model3d', '3D Model'),
-                      ('mini_app', 'HTML / Game'),
-                      ('video', 'Embed URL'),
-                    ],
-                    selected: _dynamicKind,
-                    onSelect: (v) => setState(() => _dynamicKind = v),
-                  ),
-                  const SizedBox(height: 14),
                   _GlassInput(
                     label: 'BADGE LABEL (OPTIONAL)',
                     controller: _badgeCtrl,
                     hint: 'e.g. NVIDIA TECH TALK, CONCERT MODE',
                   ),
                   const SizedBox(height: 14),
-                  if (_dynamicKind == 'model3d' ||
-                      _dynamicKind == 'video' ||
-                      _dynamicKind == 'mini_app') ...[
-                    _GlassInput(
-                      label: _dynamicKind == 'model3d'
-                          ? '3D MODEL URL (.GLB / .GLTF)'
-                          : 'EXTERNAL URL (OPTIONAL)',
-                      controller: _urlCtrl,
-                      hint: _dynamicKind == 'model3d'
-                          ? 'https://modelviewer.dev/shared-assets/models/Astronaut.glb'
-                          : 'https://...',
-                    ),
-                    const SizedBox(height: 14),
-                  ],
-                  if (_dynamicKind == 'mini_app' ||
-                      _dynamicKind == 'custom') ...[
-                    _GlassInput(
-                      label: 'HTML / JS GAME OR WIDGET CODE (OPTIONAL)',
-                      controller: _htmlCtrl,
-                      hint: '<!DOCTYPE html><html>...</html>',
-                      maxLines: 4,
-                    ),
-                    const SizedBox(height: 14),
-                  ],
+                  _GlassInput(
+                    label: 'HTML / 3D / GAME CODE (OPTIONAL)',
+                    controller: _htmlCtrl,
+                    hint:
+                        'Paste HTML, <model-viewer> 3D snippet, or JS mini-game',
+                    maxLines: 5,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ActionChip(
+                        backgroundColor: Colors.white.withValues(alpha: 0.08),
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.16),
+                        ),
+                        label: const Text(
+                          'Insert 3D Model HTML',
+                          style: TextStyle(color: Colors.white, fontSize: 12),
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            _dynamicKind = 'custom';
+                            _htmlCtrl.text = '''
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+  <style>html,body,model-viewer{margin:0;width:100%;height:100%;background:transparent;}</style>
+</head>
+<body>
+  <model-viewer src="https://modelviewer.dev/shared-assets/models/Astronaut.glb" auto-rotate camera-controls></model-viewer>
+</body>
+</html>''';
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
                   _GlassInput(
                     label: 'DESCRIPTION / INSTRUCTIONS',
                     controller: _descCtrl,
@@ -687,7 +620,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'HARDWARE / INTERACTION BUTTON',
+                    'HARDWARE ACTION BUTTON',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.55),
                       fontSize: 11,
@@ -1014,12 +947,31 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
             ),
           ),
           const SizedBox(height: 8),
-          _PillSelector(
-            items: SceneThemeSpec.fontOptions,
-            selected: _selectedTheme.fontStyle,
-            onSelect: (font) => setState(
-              () => _selectedTheme = _selectedTheme.copyWith(fontStyle: font),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: SceneThemeSpec.fontOptions.map((opt) {
+              final selected = _selectedTheme.fontStyle == opt.$1;
+              return ChoiceChip(
+                selected: selected,
+                selectedColor: _selectedTheme.accent.withValues(alpha: 0.3),
+                backgroundColor: Colors.black.withValues(alpha: 0.28),
+                side: BorderSide(
+                  color: selected
+                      ? _selectedTheme.accent
+                      : Colors.white.withValues(alpha: 0.2),
+                ),
+                label: Text(
+                  opt.$2,
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+                onSelected: (_) => setState(
+                  () => _selectedTheme = _selectedTheme.copyWith(
+                    fontStyle: opt.$1,
+                  ),
+                ),
+              );
+            }).toList(),
           ),
         ],
       ),
@@ -1032,14 +984,48 @@ class _PillSelector extends StatelessWidget {
     required this.items,
     required this.selected,
     required this.onSelect,
+    this.scrollable = false,
   });
 
   final List<(String, String)> items;
   final String selected;
   final ValueChanged<String> onSelect;
+  final bool scrollable;
 
   @override
   Widget build(BuildContext context) {
+    Widget buildPill((String, String) item) {
+      final isSelected = item.$1 == selected;
+      final pill = GestureDetector(
+        onTap: () => onSelect(item.$1),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: EdgeInsets.symmetric(
+            vertical: 10,
+            horizontal: scrollable ? 14 : 6,
+          ),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? Colors.white
+                : Colors.white.withValues(alpha: 0.0),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            item.$2,
+            maxLines: 1,
+            softWrap: false,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: isSelected ? Colors.black : Colors.white70,
+              fontSize: 13,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      );
+      return scrollable ? pill : Expanded(child: pill);
+    }
+
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -1047,35 +1033,12 @@ class _PillSelector extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
-      child: Row(
-        children: items.map((item) {
-          final isSelected = item.$1 == selected;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onSelect(item.$1),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? Colors.white
-                      : Colors.white.withValues(alpha: 0.0),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  item.$2,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: isSelected ? Colors.black : Colors.white70,
-                    fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
+      child: scrollable
+          ? SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: items.map(buildPill).toList()),
+            )
+          : Row(children: items.map(buildPill).toList()),
     );
   }
 }
