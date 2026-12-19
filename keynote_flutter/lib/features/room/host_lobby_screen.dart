@@ -164,7 +164,9 @@ class _HostLobbyScreenState extends ConsumerState<HostLobbyScreen> {
               TextButton.icon(
                 onPressed: () {
                   final textToCopy = showingWifi
-                      ? (wifiConfig.password ?? wifiConfig.ssid)
+                      ? (wifiConfig?.password ??
+                            wifiConfig?.ssid ??
+                            widget.room.joinCode)
                       : widget.room.joinCode;
                   Clipboard.setData(ClipboardData(text: textToCopy));
                   Navigator.pop(context);
