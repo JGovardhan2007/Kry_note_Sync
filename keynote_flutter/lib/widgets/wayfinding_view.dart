@@ -19,21 +19,48 @@ Widget buildWayfindingMapImage(String src) {
     final commaIdx = clean.indexOf(',');
     if (commaIdx > 0 && commaIdx + 1 < clean.length) {
       try {
-        final bytes = base64Decode(clean.substring(commaIdx + 1));
+        final b64 = clean
+            .substring(commaIdx + 1)
+            .replaceAll(RegExp(r'\s+'), '');
+        final bytes = base64Decode(b64);
         return Image.memory(
           bytes,
           fit: BoxFit.contain,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          gaplessPlayback: true,
+          errorBuilder: (_, error, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                'Image decode error (${bytes.length} bytes): $error',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ),
+          ),
         );
-      } catch (_) {
-        return const SizedBox.shrink();
+      } catch (e) {
+        return Center(
+          child: Text(
+            'Base64 error: $e',
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+        );
       }
     }
   }
   return Image.network(
     clean,
     fit: BoxFit.contain,
-    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    errorBuilder: (_, error, _) => Center(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Text(
+          'Could not load image URL:\n$clean',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        ),
+      ),
+    ),
   );
 }
 
