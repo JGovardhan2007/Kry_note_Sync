@@ -22,6 +22,7 @@ class GuidedWayfindingStep {
     required this.instruction,
     required this.buttonLabel,
     this.imageUrl = '',
+    this.htmlCode = '',
     this.points = const [],
   });
 
@@ -29,6 +30,7 @@ class GuidedWayfindingStep {
   final String instruction;
   final String buttonLabel;
   final String imageUrl;
+  final String htmlCode;
   final List<PathPoint> points;
 
   GuidedWayfindingStep copyWith({
@@ -36,6 +38,7 @@ class GuidedWayfindingStep {
     String? instruction,
     String? buttonLabel,
     String? imageUrl,
+    String? htmlCode,
     List<PathPoint>? points,
   }) {
     return GuidedWayfindingStep(
@@ -43,6 +46,7 @@ class GuidedWayfindingStep {
       instruction: instruction ?? this.instruction,
       buttonLabel: buttonLabel ?? this.buttonLabel,
       imageUrl: imageUrl ?? this.imageUrl,
+      htmlCode: htmlCode ?? this.htmlCode,
       points: points ?? this.points,
     );
   }
@@ -52,6 +56,7 @@ class GuidedWayfindingStep {
     'instruction': instruction,
     'buttonLabel': buttonLabel,
     'imageUrl': imageUrl,
+    if (htmlCode.isNotEmpty) 'htmlCode': htmlCode,
     'points': points.map((p) => p.toJson()).toList(),
   };
 
@@ -62,6 +67,7 @@ class GuidedWayfindingStep {
       instruction: (map['instruction'] ?? '').toString(),
       buttonLabel: (map['buttonLabel'] ?? 'Reached').toString(),
       imageUrl: (map['imageUrl'] ?? '').toString(),
+      htmlCode: (map['htmlCode'] ?? '').toString(),
       points: rawPts
           .whereType<Map>()
           .map((e) => PathPoint.fromJson(Map<String, dynamic>.from(e)))

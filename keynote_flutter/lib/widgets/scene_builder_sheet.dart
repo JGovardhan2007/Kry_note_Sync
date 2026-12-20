@@ -84,6 +84,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
   late final TextEditingController _stepTitleCtrl;
   late final TextEditingController _stepInstructionCtrl;
   late final TextEditingController _stepImageCtrl;
+  late final TextEditingController _stepHtmlCtrl;
   late final TextEditingController _stepButtonCtrl;
   late final TextEditingController _destMsgCtrl;
   SceneThemeSpec _selectedTheme = SceneThemeSpec.presets.first;
@@ -129,6 +130,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _stepTitleCtrl = TextEditingController();
     _stepInstructionCtrl = TextEditingController();
     _stepImageCtrl = TextEditingController();
+    _stepHtmlCtrl = TextEditingController();
     _stepButtonCtrl = TextEditingController();
     _loadGuidedStepIntoCtrls(0);
 
@@ -225,6 +227,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _stepTitleCtrl.dispose();
     _stepInstructionCtrl.dispose();
     _stepImageCtrl.dispose();
+    _stepHtmlCtrl.dispose();
     _stepButtonCtrl.dispose();
     _destMsgCtrl.dispose();
     for (final pair in _rows) {
@@ -312,6 +315,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _stepTitleCtrl.text = s.title;
     _stepInstructionCtrl.text = s.instruction;
     _stepImageCtrl.text = s.imageUrl;
+    _stepHtmlCtrl.text = s.htmlCode;
     _stepButtonCtrl.text = s.buttonLabel;
   }
 
@@ -324,6 +328,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
           : _stepTitleCtrl.text.trim(),
       instruction: _stepInstructionCtrl.text.trim(),
       imageUrl: _stepImageCtrl.text.trim(),
+      htmlCode: _stepHtmlCtrl.text.trim(),
       buttonLabel: _stepButtonCtrl.text.trim().isEmpty
           ? 'Reached'
           : _stepButtonCtrl.text.trim(),
@@ -984,6 +989,15 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
           label: 'STEP TITLE',
           controller: _stepTitleCtrl,
           hint: 'e.g. Nav 1 • Campus Top View',
+        ),
+        const SizedBox(height: 10),
+        _GlassInput(
+          label: '3D MAP / CUSTOM HTML CODE (OPTIONAL)',
+          controller: _stepHtmlCtrl,
+          hint:
+              'Paste HTML/JS 3D map code for this step (leave blank for message-only or image)',
+          maxLines: 4,
+          onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 10),
         Row(

@@ -10,6 +10,7 @@ import '../core/wayfinding/gps_tracker.dart';
 import '../core/wayfinding/guided_wayfinding.dart';
 import '../core/wayfinding/venue_graph.dart';
 import '../core/wayfinding/wayfinding_planner.dart';
+import 'scene_embed.dart';
 
 /// Renders either a `data:image/...;base64,...` uploaded image or a network URL.
 Widget buildWayfindingMapImage(String src) {
@@ -1401,7 +1402,19 @@ class _Guided3DWayfindingViewState extends State<_Guided3DWayfindingView>
             ],
           ),
         ),
-        if (step.imageUrl.trim().isNotEmpty) ...[
+        if (step.htmlCode.trim().isNotEmpty) ...[
+          const SizedBox(height: 12),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 350),
+            child: KeyedSubtree(
+              key: ValueKey('guided_html_$_stepIdx'),
+              child: SandboxedSceneEmbed(
+                html: step.htmlCode,
+                height: 300,
+              ),
+            ),
+          ),
+        ] else if (step.imageUrl.trim().isNotEmpty) ...[
           const SizedBox(height: 12),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 350),
