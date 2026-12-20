@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -6,8 +7,8 @@ import 'startup_permissions_stub.dart'
     if (dart.library.js_interop) 'startup_permissions_web.dart'
     as platform;
 
-/// Requests notification, microphone, and location permissions once when the
-/// app opens so Q&A, sound-key join, room alerts, and Wi-Fi range handoff work
+/// Requests notification, microphone, and location permissions when the app
+/// opens so Q&A, sound-key join, room alerts, and Wi-Fi range handoff work
 /// seamlessly without mid-event prompts.
 class StartupPermissions {
   const StartupPermissions._();
@@ -16,6 +17,11 @@ class StartupPermissions {
 
   static Future<void> requestAllOnLaunch() async {
     try {
+      if (!kIsWeb) {
+        final handledNatively = await platform.requestAllPlatformPermissions();
+        if (handledNatively) return;
+      }
+
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(_prefKey) == true) return;
       await prefs.setBool(_prefKey, true);

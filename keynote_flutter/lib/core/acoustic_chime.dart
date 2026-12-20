@@ -33,7 +33,7 @@ class AcousticChime {
     final gapSamples = (sampleRate * _gapMs) ~/ 1000;
     final totalSamples = cleanCode == null
         ? preambleSamples * 2
-        : preambleSamples + 4 * (gapSamples + digitSamples);
+        : preambleSamples + 5 * (gapSamples + digitSamples);
 
     final pcm = ByteData(totalSamples * 2);
     var offset = 0;
@@ -55,14 +55,19 @@ class AcousticChime {
       offset++;
     }
 
-    // 2. Optional 4-digit encoded tones.
+    // 2. Optional 4-digit encoded tones + 5th checksum digit.
     if (cleanCode != null) {
-      for (var d = 0; d < 4; d++) {
+      final rawDigits = [
+        for (var i = 0; i < 4; i++) int.parse(cleanCode[i]),
+      ];
+      final checksum = rawDigits.reduce((a, b) => a + b) % 10;
+      final allDigits = [...rawDigits, checksum];
+      for (final digitVal in allDigits) {
         for (var g = 0; g < gapSamples; g++) {
           pcm.setInt16(offset * 2, 0, Endian.little);
           offset++;
         }
-        final freq = _digitFreq(int.parse(cleanCode[d]));
+        final freq = _digitFreq(digitVal);
         for (var i = 0; i < digitSamples; i++) {
           final t = i / sampleRate;
           final env = i < 200
@@ -137,8 +142,8 @@ class AcousticChime {
     final evalLen = digitSamples - trim * 2;
     if (evalLen < 100) return null;
 
-    final digits = StringBuffer();
-    for (var d = 0; d < 4; d++) {
+    final digits = <int>[];
+    for (var d = 0; d < 5; d++) {
       final winStart =
           preambleEnd + d * (gapSamples + digitSamples) + gapSamples + trim;
       if (winStart + evalLen > totalSamples) return null;
@@ -165,12 +170,17 @@ class AcousticChime {
       if (bestDigit < 0 || bestEnergy < 1e4 || bestEnergy < secondBest * 1.4) {
         return null;
       }
-      digits.write(bestDigit);
+      digits.add(bestDigit);
     }
-    return digits.toString();
+    final expectedChecksum =
+        (digits[0] + digits[1] + digits[2] + digits[3]) % 10;
+    if (digits[4] != expectedChecksum) {
+      return null;
+    }
+    return digits.take(4).join();
   }
 
-  static ({int startSample, int rate, double snr})? _findBestPreamble(
+  static ({int startSample, int rate, double score})? _findBestPreamble(
     Uint8List pcm16Bytes,
   ) {
     final evenLen = pcm16Bytes.length - (pcm16Bytes.length % 2);
@@ -178,12 +188,13 @@ class AcousticChime {
     if (totalSamples < 400) return null;
 
     final data = ByteData.sublistView(pcm16Bytes, 0, evenLen);
-    ({int startSample, int rate, double snr})? best;
+    ({int startSample, int rate, double score})? best;
 
     for (final rate in _candidateRates) {
       final windowSize = min(totalSamples, (rate * 250) ~/ 1000);
       if (windowSize < 400) continue;
       final step = max(400, windowSize ~/ 2);
+      final normFactor = windowSize.toDouble() * windowSize.toDouble();
 
       for (var start = 0; start + windowSize <= totalSamples; start += step) {
         final eA = _goertzelMagnitudeRange(
@@ -208,12 +219,14 @@ class AcousticChime {
           rate: rate,
         );
         final minSignal = min(eA, eB);
-        if (minSignal > 2e4 && minSignal > eNoise * 2.0) {
+        if (minSignal > 2e4 && minSignal > eNoise * 2.5) {
+          final normSignal = minSignal / normFactor;
           final snr = minSignal / max(1.0, eNoise);
-          if (best == null || snr > best.snr) {
-            best = (startSample: start, rate: rate, snr: snr);
+          // Favor true sample rate where both 1850 Hz and 2250 Hz peak cleanly.
+          final score = normSignal * min(snr, 50.0);
+          if (best == null || score > best.score) {
+            best = (startSample: start, rate: rate, score: score);
           }
-          break;
         }
       }
     }

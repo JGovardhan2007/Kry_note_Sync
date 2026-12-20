@@ -232,6 +232,65 @@ class _DynamicSceneViewState extends State<_DynamicSceneView> {
     final hasHtml = html.isNotEmpty;
     final hasEmbedUrl = !has3d && !hasHtml && url.isNotEmpty;
 
+    if (hasHtml && !has3d) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final hasAction = actionType != null && actionType != 'none';
+          final maxHeight = constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : (MediaQuery.sizeOf(context).height - 150).clamp(420.0, 960.0);
+          final embedHeight = hasAction
+              ? (maxHeight - 72).clamp(320.0, maxHeight)
+              : maxHeight;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SandboxedSceneEmbed(
+                html: html,
+                height: embedHeight,
+                borderRadius: 16,
+              ),
+              if (hasAction) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () => _handleAction(actionType!),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: accentColor,
+                    foregroundColor: accentColor.computeLuminance() > 0.5
+                        ? Colors.black
+                        : Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: Icon(
+                    actionType == 'toggle_flashlight'
+                        ? (_torchOn
+                              ? Icons.flash_off_rounded
+                              : Icons.flash_on_rounded)
+                        : Icons.vibration_rounded,
+                  ),
+                  label: Text(
+                    actionType == 'toggle_flashlight'
+                        ? (_torchOn
+                              ? 'Turn Off Flashlight'
+                              : (actionLabel ?? 'Turn On Flashlight'))
+                        : (actionLabel ?? 'Send Crowd Pulse'),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,

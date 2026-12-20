@@ -49,4 +49,30 @@ void main() {
       );
     },
   );
+
+  test(
+    'AcousticChime decodes 4332 accurately at 44.1 kHz without shifting to 5433',
+    () {
+      final wav = AcousticChime.buildRoomChimeWav(joinCode: '4332');
+      final pcm16k = ByteData.sublistView(wav, 44);
+      final count16k = pcm16k.lengthInBytes ~/ 2;
+      final count44k = (count16k * 44100) ~/ 16000;
+      final pcm44k = ByteData(count44k * 2);
+      for (var i = 0; i < count44k; i++) {
+        final srcPos = (i * 16000) / 44100;
+        final idx0 = srcPos.floor().clamp(0, count16k - 1);
+        final idx1 = (idx0 + 1).clamp(0, count16k - 1);
+        final frac = srcPos - idx0;
+        final s0 = pcm16k.getInt16(idx0 * 2, Endian.little);
+        final s1 = pcm16k.getInt16(idx1 * 2, Endian.little);
+        final interp = (s0 + (s1 - s0) * frac).round();
+        pcm44k.setInt16(i * 2, interp, Endian.little);
+      }
+
+      expect(
+        AcousticChime.decodeRoomChime(pcm44k.buffer.asUint8List()),
+        equals('4332'),
+      );
+    },
+  );
 }

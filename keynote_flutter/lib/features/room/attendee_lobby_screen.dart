@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,21 @@ import '../../widgets/permission_dialog.dart';
 import '../../widgets/poll_panel.dart';
 import '../../widgets/scene_view.dart';
 import 'session_recap_screen.dart';
+
+bool _isFullPageScene(Scene scene) {
+  if (scene.type == 'wayfinding') return true;
+  if (scene.type == 'dynamic') {
+    try {
+      final decoded = jsonDecode(scene.body);
+      if (decoded is Map<String, dynamic>) {
+        final html = (decoded['html'] ?? '').toString().trim();
+        final model3d = (decoded['model3dUrl'] ?? '').toString().trim();
+        if (html.isNotEmpty && model3d.isEmpty) return true;
+      }
+    } catch (_) {}
+  }
+  return false;
+}
 
 class AttendeeLobbyScreen extends ConsumerStatefulWidget {
   const AttendeeLobbyScreen({super.key, required this.room});
@@ -596,6 +612,17 @@ class _AttendeeLobbyScreenState extends ConsumerState<AttendeeLobbyScreen> {
                             ),
                             child: alertText != null
                                 ? _buildUrgentAlertTakeover(alertText)
+                                : (live.roomState != 'waiting' &&
+                                      live.activeScene != null &&
+                                      !hasApprovedMic &&
+                                      !_showMicDrawer &&
+                                      _isFullPageScene(live.activeScene!))
+                                ? SceneView(
+                                    scene: live.activeScene!,
+                                    onSwitchRoom: (code) => ref
+                                        .read(roomSessionProvider.notifier)
+                                        .switchToRoom(code),
+                                  )
                                 : Center(
                                     child: SingleChildScrollView(
                                       child: Column(

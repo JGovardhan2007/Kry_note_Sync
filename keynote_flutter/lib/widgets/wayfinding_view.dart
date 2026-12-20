@@ -288,8 +288,45 @@ class _WayfindingViewState extends State<WayfindingView> {
     );
   }
 
+  String? _extractFullPageHtml(String body) {
+    final trimmed = body.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('<')) return body;
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map<String, dynamic> &&
+          decoded['html'] is String &&
+          (decoded['html'] as String).trim().isNotEmpty) {
+        return decoded['html'] as String;
+      }
+    } catch (_) {}
+    final guided = GuidedWayfindingPlan.tryParse(body);
+    if (guided != null &&
+        guided.steps.length == 1 &&
+        guided.steps.first.htmlCode.trim().isNotEmpty) {
+      return guided.steps.first.htmlCode;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final fullPageHtml = _extractFullPageHtml(widget.scene.body);
+    if (fullPageHtml != null) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final height = constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : (MediaQuery.sizeOf(context).height - 150).clamp(420.0, 960.0);
+          return SandboxedSceneEmbed(
+            html: fullPageHtml,
+            height: height,
+            borderRadius: 16,
+          );
+        },
+      );
+    }
+
     final guided = GuidedWayfindingPlan.tryParse(widget.scene.body);
     if (guided != null) {
       return _Guided3DWayfindingView(

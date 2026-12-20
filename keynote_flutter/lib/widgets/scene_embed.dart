@@ -42,16 +42,18 @@ class SandboxedSceneEmbed extends StatelessWidget {
     this.html,
     this.url,
     this.height = 280,
+    this.borderRadius = 18,
   });
 
   final String? html;
   final String? url;
   final double height;
+  final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(borderRadius),
       child: SizedBox(
         height: height,
         width: double.infinity,

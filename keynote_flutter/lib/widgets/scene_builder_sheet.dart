@@ -1,14 +1,16 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:keynote_client/keynote_client.dart';
 
 import '../client.dart';
+import '../core/html_file_picker.dart';
 import '../core/scene_theme_spec.dart';
+import '../core/sync_theme.dart';
 import '../core/wayfinding/guided_wayfinding.dart';
 import '../core/wayfinding/venue_graph.dart';
-import 'wayfinding_view.dart';
+import 'animated_sync_background.dart';
+import 'scene_view.dart';
 
 /// Custom dark-glass Scene Builder bottom sheet with "Design It Yourself"
 /// and "Make It with AI" modes.
@@ -77,8 +79,6 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
   late final TextEditingController _venueJsonCtrl;
   String _dynamicKind = 'custom';
   String _actionType = 'none';
-  String _wayfindingDestinationId = 'f3_auditorium';
-  String _wayfindingMode = 'guided'; // 'guided' | 'graph'
   late List<GuidedWayfindingStep> _guidedSteps;
   int _activeGuidedStepIdx = 0;
   late final TextEditingController _stepTitleCtrl;
@@ -88,6 +88,9 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
   late final TextEditingController _stepButtonCtrl;
   late final TextEditingController _destMsgCtrl;
   SceneThemeSpec _selectedTheme = SceneThemeSpec.presets.first;
+  bool _designExpanded = false;
+  String _wayfindingHtml = '';
+  String _wayfindingHtmlName = '';
   final List<(TextEditingController, TextEditingController)> _rows = [];
 
   @override
@@ -113,15 +116,9 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _descCtrl = TextEditingController();
     final defaultVenue = VenueConfig.sampleCampus();
     _venueJsonCtrl = TextEditingController(text: defaultVenue.toPrettyJson());
-    _wayfindingDestinationId = defaultVenue.destinationNodeId;
     final existingGuided = existing != null
         ? GuidedWayfindingPlan.tryParse(existing.body)
         : null;
-    if (existing != null &&
-        existing.type == 'wayfinding' &&
-        existingGuided == null) {
-      _wayfindingMode = 'graph';
-    }
     final initialGuided = existingGuided ?? GuidedWayfindingPlan.sample();
     _guidedSteps = List<GuidedWayfindingStep>.from(initialGuided.steps);
     _destMsgCtrl = TextEditingController(
@@ -138,10 +135,31 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
       final parsedTheme = SceneThemeSpec.tryParseFromSceneBody(existing.body);
       if (parsedTheme != null) _selectedTheme = parsedTheme;
       if (_selectedType == 'wayfinding') {
+        try {
+          final decoded = jsonDecode(existing.body);
+          if (decoded is Map<String, dynamic> && decoded['html'] is String) {
+            _wayfindingHtml = decoded['html'] as String;
+            _wayfindingHtmlName = (decoded['fileName'] ?? 'navigation.html')
+                .toString();
+          }
+        } catch (_) {
+          if (existing.body.trimLeft().startsWith('<')) {
+            _wayfindingHtml = existing.body;
+            _wayfindingHtmlName = 'navigation.html';
+          }
+        }
+        if (_wayfindingHtml.isEmpty && existingGuided != null) {
+          for (final s in existingGuided.steps) {
+            if (s.htmlCode.trim().isNotEmpty) {
+              _wayfindingHtml = s.htmlCode;
+              _wayfindingHtmlName = 'navigation.html';
+              break;
+            }
+          }
+        }
         final parsed = VenueConfig.tryParse(existing.body);
         if (parsed != null) {
           _venueJsonCtrl.text = parsed.toPrettyJson();
-          _wayfindingDestinationId = parsed.destinationNodeId;
         }
       } else if (_selectedType == 'dynamic') {
         try {
@@ -254,35 +272,6 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     }
   }
 
-  Future<void> _pickStepImage() async {
-    try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 800,
-        maxHeight: 800,
-        imageQuality: 65,
-      );
-      if (picked == null) return;
-      final bytes = await picked.readAsBytes();
-      final mime = picked.name.toLowerCase().endsWith('.png')
-          ? 'image/png'
-          : 'image/jpeg';
-      final dataUri = 'data:$mime;base64,${base64Encode(bytes)}';
-      if (mounted) {
-        setState(() {
-          _stepImageCtrl.text = dataUri;
-          _commitCurrentGuidedStep();
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not pick image: $e')),
-        );
-      }
-    }
-  }
-
   Future<void> _generateWithAi() async {
     final prompt = _aiPromptCtrl.text.trim();
     if (prompt.isEmpty || widget.hostToken == null) return;
@@ -319,44 +308,14 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     _stepButtonCtrl.text = s.buttonLabel;
   }
 
-  void _commitCurrentGuidedStep() {
-    if (_guidedSteps.isEmpty) return;
-    final cur = _guidedSteps[_activeGuidedStepIdx];
-    _guidedSteps[_activeGuidedStepIdx] = cur.copyWith(
-      title: _stepTitleCtrl.text.trim().isEmpty
-          ? 'Nav ${_activeGuidedStepIdx + 1}'
-          : _stepTitleCtrl.text.trim(),
-      instruction: _stepInstructionCtrl.text.trim(),
-      imageUrl: _stepImageCtrl.text.trim(),
-      htmlCode: _stepHtmlCtrl.text.trim(),
-      buttonLabel: _stepButtonCtrl.text.trim().isEmpty
-          ? 'Reached'
-          : _stepButtonCtrl.text.trim(),
-    );
-  }
-
-  void _saveAndClose() {
+  Scene _buildDraftScene() {
     late String finalBody;
     if (_selectedType == 'wayfinding') {
-      if (_wayfindingMode == 'guided') {
-        _commitCurrentGuidedStep();
-        finalBody = GuidedWayfindingPlan(
-          steps: _guidedSteps,
-          destinationMessage: _destMsgCtrl.text.trim().isEmpty
-              ? 'Reached the destination!'
-              : _destMsgCtrl.text.trim(),
-        ).toPrettyJson();
-      } else {
-        final parsed =
-            VenueConfig.tryParse(_venueJsonCtrl.text) ??
-            VenueConfig.sampleCampus(
-              destinationNodeId: _wayfindingDestinationId,
-            );
-        final updated = parsed.copyWith(
-          destinationNodeId: _wayfindingDestinationId,
-        );
-        finalBody = jsonEncode(updated.toJson());
-      }
+      finalBody = jsonEncode({
+        'mode': 'html',
+        if (_wayfindingHtmlName.isNotEmpty) 'fileName': _wayfindingHtmlName,
+        'html': _wayfindingHtml,
+      });
     } else if (_selectedType == 'dynamic') {
       final urlText = _urlCtrl.text.trim();
       final htmlText = _htmlCtrl.text.trim();
@@ -426,15 +385,156 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
               : 'Untitled Scene')
         : _titleCtrl.text.trim();
 
-    Navigator.pop(
-      context,
-      Scene(
-        id: widget.existing?.id,
-        roomId: widget.roomId,
-        type: _selectedType,
-        title: safeTitle,
-        body: finalBody,
-        sortOrder: widget.existing?.sortOrder ?? widget.nextSortOrder,
+    return Scene(
+      id: widget.existing?.id,
+      roomId: widget.roomId,
+      type: _selectedType,
+      title: safeTitle,
+      body: finalBody,
+      sortOrder: widget.existing?.sortOrder ?? widget.nextSortOrder,
+    );
+  }
+
+  void _saveAndClose() {
+    Navigator.pop(context, _buildDraftScene());
+  }
+
+  void _openFullPagePreview() {
+    final draftScene = _buildDraftScene();
+    final customTheme = SceneThemeSpec.tryParseFromSceneBody(draftScene.body);
+    final accent = customTheme?.accent ?? const Color(0xFF7B61FF);
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (previewContext) {
+          return Scaffold(
+            backgroundColor: SyncTheme.obsidian,
+            body: AnimatedSyncBackground(
+              baseColor: Colors.transparent,
+              primaryGlow: accent.withValues(alpha: 0.35),
+              secondaryGlow: accent.withValues(alpha: 0.25),
+              showHairlines: false,
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient:
+                      customTheme?.gradient ??
+                      SyncTheme.sceneGradient(draftScene.type),
+                ),
+                child: SafeArea(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                          vertical: 16,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: accent.withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.visibility_rounded,
+                                        size: 13,
+                                        color: accent,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      const Text(
+                                        'FULL-PAGE PREVIEW',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.8,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    widget.roomTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                FilledButton.icon(
+                                  onPressed: () =>
+                                      Navigator.pop(previewContext),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.white.withValues(
+                                      alpha: 0.14,
+                                    ),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Close',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                            Expanded(
+                              child:
+                                  (draftScene.type == 'wayfinding' ||
+                                      (draftScene.type == 'dynamic' &&
+                                          _htmlCtrl.text.trim().isNotEmpty &&
+                                          _dynamicKind != 'model3d'))
+                                  ? SceneView(scene: draftScene)
+                                  : SingleChildScrollView(
+                                      child: SceneView(scene: draftScene),
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -480,6 +580,37 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                     ),
                   ),
                   const Spacer(),
+                  if (_builderMode == 'manual')
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: OutlinedButton.icon(
+                        onPressed: _openFullPagePreview,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: BorderSide(
+                            color: _selectedTheme.accent.withValues(alpha: 0.7),
+                          ),
+                          backgroundColor: _selectedTheme.accent.withValues(
+                            alpha: 0.14,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        icon: const Icon(Icons.visibility_rounded, size: 16),
+                        label: const Text(
+                          'Preview',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(
@@ -573,8 +704,6 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                   ),
                 ),
               ] else ...[
-                _buildLiveScenePreview(),
-                const SizedBox(height: 16),
                 _PillSelector(
                   scrollable: true,
                   items: const [
@@ -603,97 +732,7 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
                 _buildThemeAndFontSection(),
                 const SizedBox(height: 16),
                 if (_selectedType == 'wayfinding') ...[
-                  _PillSelector(
-                    items: const [
-                      ('guided', 'Draw Path (2.5D)'),
-                      ('graph', 'Graph JSON'),
-                    ],
-                    selected: _wayfindingMode,
-                    onSelect: (v) => setState(() => _wayfindingMode = v),
-                  ),
-                  const SizedBox(height: 14),
-                  if (_wayfindingMode == 'guided') ...[
-                    _buildGuidedWayfindingEditor(),
-                  ] else
-                    Builder(
-                      builder: (context) {
-                        final parsed =
-                            VenueConfig.tryParse(_venueJsonCtrl.text) ??
-                            VenueConfig.sampleCampus();
-                        final rooms = parsed.roomNodes;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'DESTINATION ROOM',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.55),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: rooms.map((room) {
-                                final selected =
-                                    room.id == _wayfindingDestinationId;
-                                return ChoiceChip(
-                                  label: Text(
-                                    'Floor ${room.floor}: ${room.label}',
-                                  ),
-                                  selected: selected,
-                                  onSelected: (_) => setState(
-                                    () => _wayfindingDestinationId = room.id,
-                                  ),
-                                  selectedColor: const Color(0xFF5EEAD4),
-                                  labelStyle: TextStyle(
-                                    color: selected
-                                        ? Colors.black
-                                        : Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 12,
-                                  ),
-                                  backgroundColor: Colors.white.withValues(
-                                    alpha: 0.08,
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                            const SizedBox(height: 14),
-                            _GlassInput(
-                              label:
-                                  'VENUE GRAPH JSON (DYNAMIC FLOORS & NODES)',
-                              controller: _venueJsonCtrl,
-                              hint:
-                                  'Paste venue JSON with outdoorMap, floors, nodes, edges',
-                              maxLines: 6,
-                            ),
-                            const SizedBox(height: 8),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: TextButton.icon(
-                                onPressed: () {
-                                  final sample = VenueConfig.sampleCampus();
-                                  setState(() {
-                                    _venueJsonCtrl.text = sample.toPrettyJson();
-                                    _wayfindingDestinationId =
-                                        sample.destinationNodeId;
-                                  });
-                                },
-                                icon: const Icon(
-                                  Icons.restore_rounded,
-                                  size: 16,
-                                ),
-                                label: const Text('Reset to Sample Campus'),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+                  _buildWayfindingHtmlUploadSection(),
                 ] else if (_selectedType == 'dynamic') ...[
                   _GlassInput(
                     label: 'BADGE LABEL (OPTIONAL)',
@@ -932,384 +971,103 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
     );
   }
 
-  Widget _buildGuidedWayfindingEditor() {
-    final activeStep = _guidedSteps[_activeGuidedStepIdx];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ...List.generate(_guidedSteps.length, (i) {
-              final selected = i == _activeGuidedStepIdx;
-              return ChoiceChip(
-                selected: selected,
-                label: Text('Nav ${i + 1}'),
-                selectedColor: const Color(0xFF5EEAD4),
-                backgroundColor: Colors.white.withValues(alpha: 0.08),
-                labelStyle: TextStyle(
-                  color: selected ? Colors.black : Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-                onSelected: (_) {
-                  setState(() {
-                    _commitCurrentGuidedStep();
-                    _loadGuidedStepIntoCtrls(i);
-                  });
-                },
-              );
-            }),
-            ActionChip(
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
-              label: const Text(
-                '+ Add Step',
-                style: TextStyle(color: Colors.white, fontSize: 12),
-              ),
-              onPressed: () {
-                setState(() {
-                  _commitCurrentGuidedStep();
-                  _guidedSteps.add(
-                    GuidedWayfindingStep(
-                      title: 'Nav ${_guidedSteps.length + 1} • Next Floor',
-                      instruction: 'Follow the path to the next checkpoint.',
-                      buttonLabel: 'Next Step',
-                    ),
-                  );
-                  _loadGuidedStepIntoCtrls(_guidedSteps.length - 1);
-                });
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _GlassInput(
-          label: 'STEP TITLE',
-          controller: _stepTitleCtrl,
-          hint: 'e.g. Nav 1 • Campus Top View',
-        ),
-        const SizedBox(height: 10),
-        _GlassInput(
-          label: '3D MAP / CUSTOM HTML CODE (OPTIONAL)',
-          controller: _stepHtmlCtrl,
-          hint:
-              'Paste HTML/JS 3D map code for this step (leave blank for message-only or image)',
-          maxLines: 4,
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: _pickStepImage,
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.12),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.upload_file_rounded, size: 18),
-                label: Text(
-                  _stepImageCtrl.text.trim().isNotEmpty
-                      ? 'Replace Map / Floor Plan Image'
-                      : 'Upload Map / Floor Plan Image',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-            if (_stepImageCtrl.text.trim().isNotEmpty) ...[
-              const SizedBox(width: 8),
-              IconButton(
-                tooltip: 'Remove Image',
-                onPressed: () {
-                  setState(() {
-                    _stepImageCtrl.clear();
-                    _commitCurrentGuidedStep();
-                  });
-                },
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: Colors.redAccent,
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 8),
-        _GlassInput(
-          label: 'OR PASTE IMAGE URL (OPTIONAL)',
-          controller: _stepImageCtrl,
-          hint: 'https://... (leave blank if uploaded above)',
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          'TAP ON MAP TO DRAW PATH (${activeStep.points.length} points)',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.6),
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.9,
-          ),
-        ),
-        const SizedBox(height: 6),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            const height = 220.0;
-            return GestureDetector(
-              onTapDown: (details) {
-                final dx = (details.localPosition.dx / width).clamp(0.03, 0.97);
-                final dy = (details.localPosition.dy / height).clamp(
-                  0.03,
-                  0.97,
-                );
-                setState(() {
-                  _commitCurrentGuidedStep();
-                  final updatedPts = [...activeStep.points, PathPoint(dx, dy)];
-                  _guidedSteps[_activeGuidedStepIdx] =
-                      _guidedSteps[_activeGuidedStepIdx].copyWith(
-                        points: updatedPts,
-                      );
-                });
-              },
-              child: Container(
-                height: height,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF131A2C),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFF5EEAD4).withValues(alpha: 0.45),
-                  ),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (_stepImageCtrl.text.trim().isNotEmpty)
-                        buildWayfindingMapImage(_stepImageCtrl.text),
-                      CustomPaint(
-                        painter: _DrawPathPreviewPainter(
-                          points: activeStep.points,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            TextButton.icon(
-              onPressed: activeStep.points.isEmpty
-                  ? null
-                  : () {
-                      setState(() {
-                        final pts = [...activeStep.points]..removeLast();
-                        _guidedSteps[_activeGuidedStepIdx] = activeStep
-                            .copyWith(points: pts);
-                      });
-                    },
-              icon: const Icon(Icons.undo_rounded, size: 16),
-              label: const Text('Undo Point'),
-            ),
-            TextButton.icon(
-              onPressed: activeStep.points.isEmpty
-                  ? null
-                  : () {
-                      setState(() {
-                        _guidedSteps[_activeGuidedStepIdx] = activeStep
-                            .copyWith(points: const []);
-                      });
-                    },
-              icon: const Icon(Icons.clear_rounded, size: 16),
-              label: const Text('Clear'),
-            ),
-            if (_guidedSteps.length > 1) ...[
-              const Spacer(),
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    _guidedSteps.removeAt(_activeGuidedStepIdx);
-                    _loadGuidedStepIntoCtrls(
-                      (_activeGuidedStepIdx - 1).clamp(
-                        0,
-                        _guidedSteps.length - 1,
-                      ),
-                    );
-                  });
-                },
-                child: const Text(
-                  'Remove Step',
-                  style: TextStyle(color: Colors.redAccent),
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 8),
-        _GlassInput(
-          label: 'INSTRUCTION FOR ATTENDEES',
-          controller: _stepInstructionCtrl,
-          hint: 'e.g. Go to the 2nd floor via the lift',
-          maxLines: 2,
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _GlassInput(
-                label: 'BUTTON LABEL',
-                controller: _stepButtonCtrl,
-                hint: 'Reached / Ready',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: _GlassInput(
-                label: 'FINAL MESSAGE',
-                controller: _destMsgCtrl,
-                hint: 'Reached the destination!',
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
+  Future<void> _pickWayfindingHtmlFile() async {
+    final picked = await pickHtmlFile();
+    if (!mounted || picked == null) return;
+    setState(() {
+      _wayfindingHtmlName = picked.fileName;
+      _wayfindingHtml = picked.content;
+    });
   }
 
-  Widget _buildLiveScenePreview() {
-    final fg = _selectedTheme.foreground;
-    final title = _titleCtrl.text.trim().isEmpty
-        ? 'Your Scene Headline'
-        : _titleCtrl.text.trim();
-    final badge = _badgeCtrl.text.trim().isNotEmpty
-        ? _badgeCtrl.text.trim().toUpperCase()
-        : switch (_selectedType) {
-            'schedule' => 'WI-FI & SCHEDULE',
-            'alert' => 'NOTICE',
-            'wayfinding' => 'WAYFINDING',
-            'dynamic' => 'CUSTOM',
-            _ => 'ARRIVAL',
-          };
-
-    final bodyPreview = _selectedType == 'dynamic'
-        ? (_descCtrl.text.trim().isEmpty
-              ? 'Live preview of your custom scene theme, colors, and font.'
-              : _descCtrl.text.trim())
-        : _selectedType == 'wayfinding'
-        ? (_stepInstructionCtrl.text.trim().isEmpty
-              ? 'Interactive 2.5D/3D step-by-step map navigation.'
-              : _stepInstructionCtrl.text.trim())
-        : _rows
-              .map((r) => [r.$1.text.trim(), r.$2.text.trim()])
-              .where((p) => p[0].isNotEmpty || p[1].isNotEmpty)
-              .map((p) => p.where((s) => s.isNotEmpty).join(': '))
-              .take(2)
-              .join(' • ');
-
+  Widget _buildWayfindingHtmlUploadSection() {
+    final hasFile = _wayfindingHtml.trim().isNotEmpty;
+    final kb = (_wayfindingHtml.length / 1024).toStringAsFixed(1);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: _selectedTheme.gradient,
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: _selectedTheme.accent.withValues(alpha: 0.45),
+          color: hasFile
+              ? const Color(0xFF5EEAD4).withValues(alpha: 0.5)
+              : Colors.white.withValues(alpha: 0.14),
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _selectedTheme.accent,
-                ),
+              Icon(
+                hasFile ? Icons.check_circle_rounded : Icons.html_rounded,
+                color: hasFile ? const Color(0xFF5EEAD4) : Colors.white70,
+                size: 22,
               ),
-              const SizedBox(width: 6),
-              Text(
-                'LIVE PREVIEW • $badge',
-                style: _selectedTheme.applyFont(
-                  TextStyle(
-                    color: fg.withValues(alpha: 0.72),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.0,
-                  ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hasFile
+                          ? (_wayfindingHtmlName.isEmpty
+                                ? 'navigation.html'
+                                : _wayfindingHtmlName)
+                          : 'HTML Navigation Page',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasFile
+                          ? '$kb KB loaded • Renders full-page for attendees'
+                          : 'Upload a self-contained .html file to display full-page.',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: _selectedTheme.applyFont(
-              TextStyle(
-                color: fg,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: _pickWayfindingHtmlFile,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF5EEAD4),
+              foregroundColor: Colors.black,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
+            ),
+            icon: const Icon(Icons.upload_file_rounded, size: 18),
+            label: Text(
+              hasFile ? 'Replace HTML File' : 'Upload HTML File',
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
-          if (bodyPreview.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              bodyPreview,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: _selectedTheme.applyFont(
-                TextStyle(
-                  color: fg.withValues(alpha: 0.78),
-                  fontSize: 12.5,
-                  height: 1.35,
-                ),
-              ),
-            ),
-          ],
-          if (_selectedType == 'dynamic' && _actionType != 'none') ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: _selectedTheme.accent,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                _actionType == 'toggle_flashlight'
-                    ? 'Turn On Flashlight'
-                    : 'Send Crowd Pulse',
-                style: TextStyle(
-                  color: _selectedTheme.accent.computeLuminance() > 0.5
-                      ? Colors.black
-                      : Colors.white,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 
   Widget _buildThemeAndFontSection() {
+    final fontLabel = SceneThemeSpec.fontOptions
+        .firstWhere(
+          (opt) => opt.$1 == _selectedTheme.fontStyle,
+          orElse: () => SceneThemeSpec.fontOptions.first,
+        )
+        .$2;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1322,165 +1080,226 @@ class _SceneBuilderSheetBodyState extends State<_SceneBuilderSheetBody> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'THEME & COLORS',
-            style: TextStyle(
-              color: _selectedTheme.foreground.withValues(alpha: 0.72),
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.0,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: SceneThemeSpec.presets.map((preset) {
-              final selected = _selectedTheme.name == preset.name;
-              return ChoiceChip(
-                selected: selected,
-                selectedColor: preset.accent.withValues(alpha: 0.3),
-                backgroundColor: Colors.black.withValues(alpha: 0.28),
-                side: BorderSide(
-                  color: selected
-                      ? preset.accent
-                      : Colors.white.withValues(alpha: 0.2),
-                ),
-                avatar: CircleAvatar(
-                  backgroundColor: preset.accent,
-                  radius: 8,
-                ),
-                label: Text(
-                  preset.name,
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                ),
-                onSelected: (_) => setState(
-                  () => _selectedTheme = preset.copyWith(
-                    fontStyle: _selectedTheme.fontStyle,
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => setState(() => _designExpanded = !_designExpanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: _selectedTheme.accent,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'BACKGROUND & ACCENT',
-            style: TextStyle(
-              color: _selectedTheme.foreground.withValues(alpha: 0.7),
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.9,
+                  const SizedBox(width: 8),
+                  Text(
+                    'THEME & DESIGN',
+                    style: TextStyle(
+                      color: _selectedTheme.foreground.withValues(alpha: 0.8),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '${_selectedTheme.name} • $fontLabel',
+                      style: TextStyle(
+                        color: _selectedTheme.foreground.withValues(
+                          alpha: 0.85,
+                        ),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    _designExpanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: _selectedTheme.foreground.withValues(alpha: 0.8),
+                    size: 20,
+                  ),
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              ...SceneThemeSpec.customBgSwatches.map((color) {
-                final isSelected = _selectedTheme.bg1 == color;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: GestureDetector(
-                    onTap: () {
-                      final bg2 = color.computeLuminance() > 0.45
-                          ? const Color(0xFFE3E7F2)
-                          : Color.lerp(color, _selectedTheme.accent, 0.24)!;
-                      setState(
+          if (_designExpanded) ...[
+            const SizedBox(height: 12),
+            Text(
+              'THEME & COLORS',
+              style: TextStyle(
+                color: _selectedTheme.foreground.withValues(alpha: 0.72),
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.0,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: SceneThemeSpec.presets.map((preset) {
+                final selected = _selectedTheme.name == preset.name;
+                return ChoiceChip(
+                  selected: selected,
+                  selectedColor: preset.accent.withValues(alpha: 0.3),
+                  backgroundColor: Colors.black.withValues(alpha: 0.28),
+                  side: BorderSide(
+                    color: selected
+                        ? preset.accent
+                        : Colors.white.withValues(alpha: 0.2),
+                  ),
+                  avatar: CircleAvatar(
+                    backgroundColor: preset.accent,
+                    radius: 8,
+                  ),
+                  label: Text(
+                    preset.name,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                  onSelected: (_) => setState(
+                    () => _selectedTheme = preset.copyWith(
+                      fontStyle: _selectedTheme.fontStyle,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'BACKGROUND & ACCENT',
+              style: TextStyle(
+                color: _selectedTheme.foreground.withValues(alpha: 0.7),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.9,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                ...SceneThemeSpec.customBgSwatches.map((color) {
+                  final isSelected = _selectedTheme.bg1 == color;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: GestureDetector(
+                      onTap: () {
+                        final bg2 = color.computeLuminance() > 0.45
+                            ? const Color(0xFFE3E7F2)
+                            : Color.lerp(color, _selectedTheme.accent, 0.24)!;
+                        setState(
+                          () => _selectedTheme = _selectedTheme.copyWith(
+                            name: 'Custom',
+                            bg1: color,
+                            bg2: bg2,
+                          ),
+                        );
+                      },
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.3),
+                            width: isSelected ? 2.5 : 1,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                ...SceneThemeSpec.customAccentSwatches.map((color) {
+                  final isSelected = _selectedTheme.accent == color;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: GestureDetector(
+                      onTap: () => setState(
                         () => _selectedTheme = _selectedTheme.copyWith(
                           name: 'Custom',
-                          bg1: color,
-                          bg2: bg2,
-                        ),
-                      );
-                    },
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isSelected
-                              ? Colors.white
-                              : Colors.white.withValues(alpha: 0.3),
-                          width: isSelected ? 2.5 : 1,
+                          accent: color,
                         ),
                       ),
-                    ),
-                  ),
-                );
-              }),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              ...SceneThemeSpec.customAccentSwatches.map((color) {
-                final isSelected = _selectedTheme.accent == color;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: GestureDetector(
-                    onTap: () => setState(
-                      () => _selectedTheme = _selectedTheme.copyWith(
-                        name: 'Custom',
-                        accent: color,
-                      ),
-                    ),
-                    child: Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: color,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isSelected
-                              ? Colors.white
-                              : Colors.white.withValues(alpha: 0.3),
-                          width: isSelected ? 2.5 : 1,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: color,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isSelected
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.3),
+                            width: isSelected ? 2.5 : 1,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              }),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'FONT STYLE',
-            style: TextStyle(
-              color: _selectedTheme.foreground.withValues(alpha: 0.7),
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.9,
+                  );
+                }),
+              ],
             ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: SceneThemeSpec.fontOptions.map((opt) {
-              final selected = _selectedTheme.fontStyle == opt.$1;
-              return ChoiceChip(
-                selected: selected,
-                selectedColor: _selectedTheme.accent.withValues(alpha: 0.3),
-                backgroundColor: Colors.black.withValues(alpha: 0.28),
-                side: BorderSide(
-                  color: selected
-                      ? _selectedTheme.accent
-                      : Colors.white.withValues(alpha: 0.2),
-                ),
-                label: Text(
-                  opt.$2,
-                  style: const TextStyle(color: Colors.white, fontSize: 12),
-                ),
-                onSelected: (_) => setState(
-                  () => _selectedTheme = _selectedTheme.copyWith(
-                    fontStyle: opt.$1,
+            const SizedBox(height: 12),
+            Text(
+              'FONT STYLE',
+              style: TextStyle(
+                color: _selectedTheme.foreground.withValues(alpha: 0.7),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.9,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: SceneThemeSpec.fontOptions.map((opt) {
+                final selected = _selectedTheme.fontStyle == opt.$1;
+                return ChoiceChip(
+                  selected: selected,
+                  selectedColor: _selectedTheme.accent.withValues(alpha: 0.3),
+                  backgroundColor: Colors.black.withValues(alpha: 0.28),
+                  side: BorderSide(
+                    color: selected
+                        ? _selectedTheme.accent
+                        : Colors.white.withValues(alpha: 0.2),
                   ),
-                ),
-              );
-            }).toList(),
-          ),
+                  label: Text(
+                    opt.$2,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                  onSelected: (_) => setState(
+                    () => _selectedTheme = _selectedTheme.copyWith(
+                      fontStyle: opt.$1,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
         ],
       ),
     );
@@ -1610,57 +1429,4 @@ class _GlassInput extends StatelessWidget {
       ],
     );
   }
-}
-
-class _DrawPathPreviewPainter extends CustomPainter {
-  const _DrawPathPreviewPainter({required this.points});
-
-  final List<PathPoint> points;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.08)
-      ..strokeWidth = 1;
-    for (var i = 1; i < 6; i++) {
-      final x = size.width * (i / 6);
-      final y = size.height * (i / 6);
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    if (points.isEmpty) return;
-    final offsets = points
-        .map((p) => Offset(p.x * size.width, p.y * size.height))
-        .toList();
-
-    if (offsets.length >= 2) {
-      final path = Path()..moveTo(offsets.first.dx, offsets.first.dy);
-      for (var i = 1; i < offsets.length; i++) {
-        path.lineTo(offsets[i].dx, offsets[i].dy);
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = const Color(0xFF5EEAD4)
-          ..strokeWidth = 3.5
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
-    }
-
-    for (var i = 0; i < offsets.length; i++) {
-      final color = i == 0
-          ? const Color(0xFF38BDF8)
-          : (i == offsets.length - 1
-                ? const Color(0xFF4ADE80)
-                : const Color(0xFF5EEAD4));
-      canvas.drawCircle(offsets[i], 5.5, Paint()..color = color);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DrawPathPreviewPainter oldDelegate) =>
-      oldDelegate.points != points;
 }
